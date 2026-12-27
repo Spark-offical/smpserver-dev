@@ -1,6 +1,7 @@
 """Build the six range weapons and UI from authored game geometry. Axes: +Y up, -Z muzzle."""
 from pathlib import Path
 import math, struct, random, json, zlib, zipfile
+import workbench
 
 ROOT = Path(__file__).resolve().parents[1] / 'pack' / 'assets' / 'kestrel'
 OUTPUT=ROOT.parents[2]/'build/generated/arsenal.zip'
@@ -129,6 +130,11 @@ def model(name):
 
 def composite(models): return dict(type='minecraft:composite',models=models)
 
+def optional(piece,label):
+    if piece not in workbench.SLOTS: return model(label)
+    return dict(type='minecraft:condition',property='minecraft:custom_model_data',
+                index=workbench.SLOTS.index(piece),on_true=model(label),on_false={'type':'minecraft:empty'})
+
 def ease(t):
     t=min(1,max(0,t))
     return t*t*(3-2*t)
@@ -197,14 +203,14 @@ def pose(frame):
     local['sleeve']=tuple(a+b for a,b in zip((-3.48,-3.46,-5.55),local.get('hand',(0,0,0))))
     local['arm']=(2,-5.57,5.51)
     group=[]
-    for piece in include:
+    for piece in include+[p for p in workbench.SLOTS if p in parts]:
         label='anim/%02d_%s'%(frame,piece)
-        tr=transform(offset,rotation,scale,local.get(piece,(0,0,0)))
+        tr=transform(offset,rotation,scale,local.get('mag' if piece=='quickmag' else piece,(0,0,0)))
         if piece=='sleeve': tr['rotation']=[-34,0,-32]
         if piece=='arm': tr['rotation']=[-27,0,27]
         data={'parent':'kestrel:item/'+active+'/'+piece,'display':{'firstperson_righthand':tr,'firstperson_lefthand':tr}}
         write('models/item/'+label+'.json',data)
-        group.append(model(label))
+        group.append(optional(piece,label))
     return composite(group)
 
 def generate_weapon(spec):
@@ -215,6 +221,7 @@ def generate_weapon(spec):
     rig(spec.muzzle)
     from shapes import design
     design(spec,box,tube)
+    workbench.accessories(spec,box)
     normal={
         'gui':transform((0,-.1,0),(12,70,-13),min(.84,25/(spec.muzzle+spec.tail))),
         'ground':transform((0,2,0),(0,90,90),.47),
@@ -238,22 +245,24 @@ def generate_weapon(spec):
                 'on_true':poses[ads],'on_false':poses[hip]}
     motion={'type':'minecraft:range_dispatch','property':'minecraft:custom_model_data',
         'fallback':local_view(0),'entries':[dict(threshold=i,model=local_view(i)) for i in frames]}
+    # Hide only the owner's first-person hand while editing.
+    motion['entries'].append(dict(threshold=120,model={'type':'minecraft:empty'}))
     selector={'type':'minecraft:select','property':'minecraft:display_context',
         'cases':[{'when':['firstperson_righthand','firstperson_lefthand'],'model':motion}],
-        'fallback':composite([model(n) for n in ['frame','bolt','mag','stock'] if n in parts])}
+        'fallback':composite([optional(n,n) for n in ['frame','bolt','mag','stock',*workbench.SLOTS] if n in parts])}
     write('items/'+active+'.json',{'hand_animation_on_swap':False,'model':selector})
     # Observer-only two-hand hold. Rotate around the grip, not the receiver.
     def held(step):
         pitch,yaw,roll,x,y,z,bolt,_=SHOT.get(step,(0,)*8)
         group=[]
-        for piece in ['frame','bolt','mag','stock']+(['flash'] if step==4 else []):
+        for piece in ['frame','bolt','mag','stock',*workbench.SLOTS]+(['flash'] if step==4 else []):
             if piece not in parts: continue
             tr=transform((x*.45,y*.35,z*.40),(5.8+pitch*.58,-17+yaw*.5,roll*.5),
                          spec.external,(0,4.3,-4.2+(bolt if piece=='bolt' else 0)))
             label='held/%02d_%s'%(step,piece)
             write('models/item/'+label+'.json',{'parent':'kestrel:item/'+active+'/'+piece,
                 'display':{'thirdperson_righthand':tr,'thirdperson_lefthand':tr}})
-            group.append(model(label))
+            group.append(optional(piece,label))
         return composite(group)
     idle=held(0)
     entries=[dict(threshold=n,model=held(n) if n in SHOT else idle) for n in sorted([0,8,*SHOT])]
@@ -268,6 +277,7 @@ def generate():
     from hud_font import generate as font
     from reticle import generate as reticles
     atlas()
+    workbench.panel(resource,write)
     hide_vanilla_crosshair()
     reticles(WEAPONS,resource)
     silhouettes=[]

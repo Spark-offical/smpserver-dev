@@ -55,8 +55,17 @@ with zipfile.ZipFile(pack) as z:
             item=root+'items/'+weapon.name.lower()+suffix+'.json'
             tree=json.loads(z.read(item))['model']
             assert not any(s in str(tree) for s in ('_dot','/dot','hip_reticle'))
+            options=tree['fallback']['models']
+            flags={n['index'] for n in options if n.get('property')=='minecraft:custom_model_data'}
+            expected={0,1,2}
+            if weapon.name not in ('AKM','MP5','M249'): expected.remove(0)
+            if weapon.name=='AWP': expected.remove(1)
+            if weapon.name=='M870': expected.remove(2)
+            assert flags==expected,(weapon.name,suffix,flags)
             if suffix: continue
             entries=tree['cases'][0]['model']['entries']
+            assert entries[-1]==dict(threshold=120,model={'type':'minecraft:empty'})
+            entries=entries[:-1]
             assert [i['threshold'] for i in entries]==[*range(8),*range(10,46),*range(50,96),*range(100,110)]
             assert 'flash' not in str(entries[4]['model']['on_true'])
             for entry in entries:

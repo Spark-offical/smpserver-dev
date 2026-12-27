@@ -63,11 +63,24 @@ final class Kit {
         return false;
     }
 
+    static final int WORKBENCH=120;
+
+    static void setParts(ItemStack item,java.util.Set<Loadout.Part> parts) {
+        var current=item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        var data=CustomModelData.customModelData();
+        if (current!=null) data.addFloats(current.floats());
+        if (!parts.isEmpty()) for (var part:Loadout.Part.values()) data.addFlag(parts.contains(part));
+        item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
+    }
+
     static void setPose(ItemStack item, Weapon weapon, int pose, boolean packReady) {
-        item.setData(DataComponentTypes.CUSTOM_MODEL_DATA, CustomModelData.customModelData().addFloat(pose).build());
+        var current=item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        var data=CustomModelData.customModelData().addFloat(pose);
+        if (current!=null) data.addFlags(current.flags());
+        item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
         // First-person camera overlays are drawn in screen space after the
         // hand pass. No player motion, item transform or view bob enters here.
-        if (!packReady || (pose>=10 && pose<96)) {
+        if (!packReady || pose==WORKBENCH || (pose>=10 && pose<96)) {
             item.unsetData(DataComponentTypes.EQUIPPABLE);
             return;
         }

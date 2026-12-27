@@ -124,7 +124,7 @@ def view(entry):
     if model['type']=='minecraft:condition':
         i=entry['threshold']
         model=model['on_true' if i in (1,5,7) or (i>=100 and i%2) else 'on_false']
-    return model['models']
+    return [p for p in model.get('models',[]) if 'model' in p]
 def select(weapon):
     global frames,selector
     selector=json.loads(asset('items/'+weapon+'.json'))['model']
@@ -142,6 +142,7 @@ def render(frame,angle=67,roll=-8,tilt=10):
         M=translate([0,.95,-48])@rotate([tilt,angle,roll])
         uniform('proj',P)
         for part in selector['fallback']['models']:
+            if 'model' not in part: continue
             uniform('model',M)
             mesh(part['model']).render()
     else:

@@ -4,6 +4,9 @@ version: '1.0.0'
 api-version: '1.21.11'
 description: A six-weapon test range for Java Edition
 commands:
+  br:
+    description: バトロワ参加・離脱・状況
+    usage: /br [join|leave|status]
   guns:
     description: 画面下中央の武器選択バーを固定
     usage: /guns [auto|screen]

@@ -20,7 +20,8 @@ import org.joml.Vector3f;
 final class ScreenHud {
     private static final float DEPTH=.76f;
     private final CraftPlayer owner;
-    private final float side, unit;
+    private final float side, unit, depth, top;
+    private final boolean centered;
     private final List<Part> parts=new ArrayList<>();
     private float lastPitch=Float.NaN, lastHeight;
     private boolean visible;
@@ -29,10 +30,21 @@ final class ScreenHud {
     private record Part(Display display, Entity entity, Transformation local) {}
 
     ScreenHud(Player owner, boolean left, int fov) {
+        this(owner,left?-234:234,146,DEPTH,fov);
+    }
+
+    static ScreenHud workbench(Player owner,int fov) {
+        return new ScreenHud(owner,0,0,.48f,fov);
+    }
+
+    private ScreenHud(Player owner,float side,float top,float depth,int fov) {
         this.owner=(CraftPlayer)owner;
+        this.side=side;
+        this.top=top;
+        this.depth=depth;
+        centered=side==0;
         // 1080 virtual pixels high, deck 160 x 68 units, 2.25 px/unit.
-        unit=(float)(DEPTH*Math.tan(Math.toRadians(fov*.5))/240);
-        side=left ? -234 : 234;
+        unit=(float)(depth*Math.tan(Math.toRadians(fov*.5))/240);
     }
 
     void add(Display display) {
@@ -60,13 +72,13 @@ final class ScreenHud {
         // The passenger attaches at the top of the player. Express the vertical
         // correction back to eye height in the camera's coordinate system.
         double angle=Math.toRadians(lastPitch);
-        Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,146,0).mul(unit);
-        offset.z*=.18f;
+        Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,top,0).mul(unit);
+        if (!centered) offset.z*=.18f;
         offset.y-=lastHeight*(float)Math.cos(angle);
-        offset.z-=DEPTH+lastHeight*(float)Math.sin(angle);
+        offset.z-=depth+lastHeight*(float)Math.sin(angle);
         Vector3f scale=new Vector3f(part.local.getScale()).mul(unit);
-        if (part.display instanceof org.bukkit.entity.BlockDisplay) scale.z*=.18f;
-        part.display.setTransformation(new Transformation(offset,new Quaternionf(),scale,new Quaternionf()));
+        if (!centered && part.display instanceof org.bukkit.entity.BlockDisplay) scale.z*=.18f;
+        part.display.setTransformation(new Transformation(offset,part.local.getLeftRotation(),scale,part.local.getRightRotation()));
     }
 
     void tick() {
