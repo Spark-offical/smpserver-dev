@@ -37,3 +37,11 @@ tasks.named('jar') {
     manifest { attributes 'paperweight-mappings-namespace': 'mojang' }
 }
 tasks.register('apiPath') { doLast { println sourceSets.main.compileClasspath.asPath } }
+// Loadout is pure game state. Run its checks with the same Paper API without starting a server.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+tasks.register('checkLoadout', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'jp.kestrel.LoadoutChecks'
+}
+tasks.named('check') { dependsOn 'checkLoadout' }

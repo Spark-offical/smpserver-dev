@@ -16,7 +16,10 @@ with zipfile.ZipFile(pack) as z:
     assert len(paths)==len(z.namelist()) and z.testzip() is None
     assert not any('/k9' in name for name in paths)
     # UI textures use one unfiltered RGB stream. Inspect its signature and rows as well as the ZIP.
-    panels={'workbench':(1088,576),'workbench_single':(1088,576),'bench_trial':(288,48)}
+    panels={'workbench':(1088,576),'workbench_single':(1088,576)}
+    for style in ('row','cursor','field'):
+        panels['bench_'+style]=(304,48)
+    assert root+'items/bench_trial.json' not in paths
     for state in ('on','off','locked'):
         panels['bench_action_'+state]=(304,64)
         for suffix in ('','_focus'):

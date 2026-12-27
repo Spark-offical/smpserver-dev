@@ -97,7 +97,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
                 .append(Component.text("試射レーン  /  6 WEAPONS",NamedTextColor.WHITE)));
         p.sendMessage("ホイールまたは1〜6で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
-        p.sendMessage("Shift＋F  武器カスタム　ホイールで部位選択、左で決定、Qで比較、右で閉じる");
+        p.sendMessage("Shift＋F  武器カスタム　ホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
         p.sendMessage("後ろのボタンでバトロワ参加  /br join   1人は下見、2〜5人で対戦  /br leave で帰還");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }

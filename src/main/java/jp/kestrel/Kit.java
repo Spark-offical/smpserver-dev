@@ -65,11 +65,11 @@ final class Kit {
 
     static final int WORKBENCH=120;
 
-    static void setParts(ItemStack item,java.util.Set<Loadout.Part> parts) {
+    static void setParts(ItemStack item,java.util.Map<Loadout.Part,Loadout.Attachment> parts) {
         var current=item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
         var data=CustomModelData.customModelData();
         if (current!=null) data.addFloats(current.floats());
-        if (!parts.isEmpty()) for (var part:Loadout.Part.values()) data.addFlag(parts.contains(part));
+        if (!parts.isEmpty()) for (var part:Loadout.Part.values()) data.addFlag(parts.containsKey(part));
         item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
     }
 

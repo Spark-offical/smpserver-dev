@@ -117,9 +117,7 @@ def panel(resource,write):
             color=bytes(int(a+v*b+grid) for a,b in zip((20,39,52),(17,26,32)))
             for line in (2*y,2*y+1): board.rows[line][6*x:6*x+6]=color*2
     board.rect(366,40,170,204,'162b3a',4)
-    board.rect(376,107,150,1,'355161')
-    board.rect(450,117,1,18,'405e70')
-    board.rect(376,79,150,22,'0f212e',3)
+    board.rect(376,73,150,1,'355161')
     board.rect(0,32,544,1,'304959')
     board.rect(0,251,544,1,'304959')
     board.rect(12,9,3,15,MINT)
@@ -145,7 +143,6 @@ def panel(resource,write):
                 tile.rect(2,2,3,28,WHITE)
                 for i in range(5): tile.rect(5+i,11+i,1,10-i*2,WHITE)
             tile.badge(14,9,status,fg,bg)
-            tile.rect(94,9,1,14,'426071')
             tile.save('bench_'+status+('_focus' if active else ''),resource,write)
         fill=GOLD if status=='on' else MINT if status=='off' else '334c5d'
         control=Surface(152,32,'162b3a')
@@ -153,7 +150,14 @@ def panel(resource,write):
         if status=='locked': control.badge(10,9,status,WHITE,fill)
         else: control.mouse(10,6,'left',INK,fill)
         control.save('bench_action_'+status,resource,write)
-    strip=Surface(144,24,'4b341d')
-    strip.rect(0,0,3,24,GOLD)
-    strip.rect(141,0,3,24,GOLD)
-    strip.save('bench_trial',resource,write)
+    for style in ('row','cursor','field'):
+        row=Surface(152,24,'162b3a')
+        row.rect(0,0,152,24,WHITE if style=='cursor' else '476676',3)
+        row.rect(1,1,150,22,'224756' if style=='cursor' else '0d202d',2)
+        if style=='cursor':
+            row.rect(1,1,3,22,WHITE)
+            for i in range(5): row.rect(4+i,7+i,1,10-i*2,WHITE)
+        if style=='field':
+            row.stroke(134,10,138,14,MINT,1.5)
+            row.stroke(138,14,142,10,MINT,1.5)
+        row.save('bench_'+style,resource,write)

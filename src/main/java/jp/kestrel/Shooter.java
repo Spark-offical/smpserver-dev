@@ -135,8 +135,7 @@ final class Shooter {
         pose(Kit.WORKBENCH);
         workbench=new Workbench(player,weapon,inventory(),benchFov);
     }
-    private boolean fitted(Loadout.Part part) { return inventory().has(weapon,part); }
-    private int reloadDuration() { return fitted(Loadout.Part.MAG)?Math.round(weapon.reload*.75f):weapon.reload; }
+    private int reloadDuration() { return Math.round(weapon.reload*inventory().multiplier(weapon,Loadout.Part.MAG)); }
 
     void reset() {
         closeBench();
@@ -211,7 +210,10 @@ final class Shooter {
     // Passive use repeats every four client ticks. The pack reads key.use directly
     // for immediate sight release; this short lease drives server-side accuracy and zoom.
     void scopePulse() {
-        if (editing()) { closeBench(); return; }
+        if (editing()) {
+            if (workbench.back()) closeBench();
+            return;
+        }
         if (clock<ignoreUseUntil || reload>=0 || inventory().menu!=null) return;
         inspect=-1;
         scopeUntil=clock+5;
@@ -245,7 +247,7 @@ final class Shooter {
     // Vanilla also sends a main-hand swing after dropping an item. Disarm the
     // fallback now, before Bukkit restores the cancelled drop to the slot.
     void dropInspect() {
-        if (editing()) { workbench.compare(); return; }
+        if (editing()) { workbench.ignoreDropSwing(); return; }
         ignoreSwingUntil=clock+4;
         if (reload>=0) return;
         release();
@@ -386,7 +388,7 @@ final class Shooter {
 
     private void kick(boolean aim,float pitch) {
         float ramp=Math.min(1f,(burst-1)/7f);
-        float scale=weapon.recoil*(fitted(Loadout.Part.GRIP)?.8f:1f)*(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
+        float scale=weapon.recoil*inventory().multiplier(weapon,Loadout.Part.GRIP)*(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
         float lift=Math.min(Math.max(0,pitch+90),scale*(1.08f+.42f*ramp));
         float drift=scale*(float)(.22*Math.sin((burst-1)*.82)+rng.nextDouble(-.09,.09));
         rotate(drift,-lift);
@@ -420,7 +422,7 @@ final class Shooter {
         Vector right=new Vector(-Math.cos(Math.toRadians(eye.getYaw())),0,-Math.sin(Math.toRadians(eye.getYaw())));
         Vector up=right.clone().crossProduct(forward);
         double spread=(aim?weapon.aimed:weapon.hip)+Math.min(10,burst-1)*(aim?.00022:.00065);
-        if (!aim && fitted(Loadout.Part.LASER)) spread*=.75;
+        if (!aim) spread*=inventory().multiplier(weapon,Loadout.Part.LASER);
         kick(aim,eye.getPitch());
         Location muzzle=eye.clone().add(forward.clone().multiply(1.12))
                 .add(right.clone().multiply(aim?0:.16)).subtract(up.clone().multiply(aim?.085:.16));

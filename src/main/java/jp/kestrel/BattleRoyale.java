@@ -31,8 +31,10 @@ final class BattleRoyale {
     private int countdown, ticks;
     private boolean practice;
     private static final int GRACE=100;
+    private static final List<Loadout.Attachment> DROPS=List.of(
+            Loadout.Attachment.VERTICAL,Loadout.Attachment.RED,Loadout.Attachment.QUICK);
     private static final BoundingBox BUTTON=new BoundingBox(.04,81.02,4.72,.96,81.98,5.03);
-    private record Pickup(Item item,Weapon gun,Loadout.Part part) {}
+    private record Pickup(Item item,Weapon gun,Loadout.Attachment part) {}
     private static final class Runner {
         final Loadout kit=new Loadout();
         final BossBar hud=BossBar.bossBar(Component.empty(),1,BossBar.Color.GREEN,BossBar.Overlay.PROGRESS);
@@ -168,15 +170,18 @@ final class BattleRoyale {
             Location first=cells.removeFirst();
             drop(first,guns.get(random.nextInt(guns.size())),null);
             cells.stream().filter(l->l.distanceSquared(first)>12).findFirst().ifPresent(l->{
-                Loadout.Part[] parts=Loadout.Part.values();
-                drop(l,null,random.nextInt(4)==0?null:parts[random.nextInt(parts.length)]);
+                drop(l,null,random.nextInt(4)==0?null:DROPS.get(random.nextInt(DROPS.size())));
             });
         }
     }
 
-    private void drop(Location loc,Weapon gun,Loadout.Part part) {
-        String name=gun!=null?gun.name():part!=null?part.name:"救急キット +35";
-        ItemStack stack=gun!=null?Kit.gun(gun,false):ItemStack.of(part!=null?part.icon:Material.GOLDEN_APPLE);
+    private void drop(Location loc,Weapon gun,Loadout.Attachment part) {
+        String name=gun!=null?gun.name():part!=null?part.rarity.name+"  "+part.name:"救急キット +35";
+        ItemStack stack=gun!=null?Kit.gun(gun,false):ItemStack.of(part!=null?part.slot.icon:Material.GOLDEN_APPLE);
+        if (part!=null) stack.editMeta(meta->{
+            meta.displayName(Component.text(part.name,net.kyori.adventure.text.format.TextColor.color(part.rarity.color)));
+            meta.lore(List.of(Component.text(part.rarity.name+"  /  "+part.effect())));
+        });
         Item item=world.dropItem(loc.clone().add(0,.18,0),stack,it->{
             it.addScoreboardTag("kestrel.br.loot");
             it.setPersistent(false);
@@ -186,7 +191,7 @@ final class BattleRoyale {
             it.setCanPlayerPickup(false);
             it.setGravity(false);
             it.setVelocity(new org.bukkit.util.Vector());
-            it.customName(Component.text(name,gun!=null?NamedTextColor.GOLD:part!=null?NamedTextColor.AQUA:NamedTextColor.GREEN));
+            it.customName(Component.text(name,part!=null?net.kyori.adventure.text.format.TextColor.color(part.rarity.color):gun!=null?NamedTextColor.GOLD:NamedTextColor.GREEN));
             it.setCustomNameVisible(true);
         });
         loot.add(new Pickup(item,gun,part));
@@ -273,7 +278,7 @@ final class BattleRoyale {
             Location at=p.getLocation();
             if (depot.inside(at)) {
                 for (Weapon gun:r.kit.weapons) if(gun!=Weapon.G17) drop(at,gun,null);
-                for (var parts:r.kit.mounted.values()) for (var part:parts) drop(at,null,part);
+                for (var parts:r.kit.mounted.values()) for (var part:parts.values()) drop(at,null,part);
                 r.kit.bag.forEach((part,count)->{for(int i=0;i<count;i++) drop(at,null,part);});
             }
             restore(p);

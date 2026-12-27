@@ -2,8 +2,8 @@ package jp.kestrel;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.Locale;
+import java.util.List;
+import jp.kestrel.Loadout.Attachment;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
@@ -17,7 +17,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import jp.kestrel.Loadout.Part;
 
-/** Client-only, camera-relative 3D inspection table. Preview state never changes a gun's stats. */
+/** Client-only, camera-relative 3D inspection table. Only a confirmed item selection changes the model. */
 final class Workbench {
     private static final int WHITE=0xebf6fa, MINT=0x64f4d5, DIM=0xa1bbce, GOLD=0xffba69;
     private static final Display.Brightness LIT=new Display.Brightness(15,15);
@@ -28,15 +28,19 @@ final class Workbench {
     private final Part[] slots;
     private final ItemDisplay model;
     private static final int INK=0x0b1923;
-    private final TextDisplay count,partName,quantity,hint,before,after,action,state,change,compareKey,trialLabel;
+    private final TextDisplay count,partName,hint,action,state,wheel,right;
     private final TextDisplay[] names,status;
     private final ItemDisplay[] cards;
-    private final ItemDisplay button,trialBanner;
+    private final ItemDisplay button,canvas;
     private final BlockDisplay[] wires;
-    private final BlockDisplay meter,nextMeter;
-    private int index,age,lastClick=-20,ignoreUntil;
-    private boolean trial;
-    private int previousCount=-1;
+    private final ItemDisplay[] rows=new ItemDisplay[3];
+    private final TextDisplay[] labels=new TextDisplay[3],tags=new TextDisplay[3];
+    private int index,age,lastClick=-20,ignoreUntil,lastBack=-20;
+    private boolean listing;
+    private List<Attachment> options=List.of();
+    // null is the explicit "no attachment" row. Keep identity when loot arrives during selection.
+    private Attachment selected;
+    private int revision;
     private float angle=60,tilt=5;
 
     Workbench(Player p,Weapon gun,Loadout stock,int fov) {
@@ -46,47 +50,37 @@ final class Workbench {
         hud=ScreenHud.workbench(p,fov);
         slots=Arrays.stream(Part.values()).filter(part->part.fits(gun)).toArray(Part[]::new);
         for (int i=0;i<slots.length;i++) {
-            if (stock.has(gun,slots[i])) { index=i; break; }
-            if (!stock.available(slots[index]) && stock.available(slots[i])) index=i;
+            if (stock.equipped(gun,slots[i])!=null) { index=i; break; }
+            if (stock.options(gun,slots[index]).isEmpty() && !stock.options(gun,slots[i]).isEmpty()) index=i;
         }
-        image(272,144,544,288,0,slots.length>1?"workbench":"workbench_single");
+        canvas=image(272,144,544,288,0,"workbench");
         write(label(102,16,1.35f),gun+"   /   武器カスタム",WHITE);
         count=label(278,16,1.17f);
         state=label(451,16,1.15f);
-
-        // The right column always distinguishes what is fitted from what a click would change.
-        partName=label(451,60,1.55f);
-        quantity=label(451,90,1.03f);
-        write(label(412,126,1.04f),"現在",DIM);
-        change=label(490,126,1.04f);
-        before=label(412,144,1.16f);
-        after=label(490,144,1.16f);
-        bar(382,159,60,4,Material.GRAY_CONCRETE);
-        bar(460,159,60,4,Material.GRAY_CONCRETE);
-        meter=bar(382,159,60,4,Material.LIGHT_GRAY_CONCRETE);
-        nextMeter=bar(460,159,60,4,Material.CYAN_CONCRETE);
-        hint=label(451,185,1.10f);
+        partName=label(451,57,1.24f);
+        for(int i=0;i<rows.length;i++) {
+            int y=93+i*31;
+            rows[i]=image(451,y,152,24,1,null);
+            labels[i]=label(433,y,1.03f);
+            tags[i]=label(504,y,.98f);
+        }
+        hint=label(451,184,1.01f);
         button=image(451,219,152,32,1,"bench_action_off");
         action=label(461,219,1.13f);
+        wheel=label(93,270,1.08f);
+        write(label(187.5f,269,1.25f),"F",WHITE);
+        write(label(280,270,1.07f),"カスタム終了",WHITE);
+        right=label(466,270,1.08f);
 
-        if (slots.length>1) write(label(93,270,1.08f),"ホイールで選択",WHITE);
-        else write(label(77,270,1.08f),"対応部位は1つ",DIM);
-        write(label(187.5f,269,1.25f),"Q",WHITE);
-        compareKey=label(280,270,1.07f);
-        write(label(466,270,1.08f),"右クリックで閉じる",WHITE);
-
-        trialBanner=image(273,61,144,24,1,null);
-        trialLabel=label(273,61,1.1f);
         cards=new ItemDisplay[slots.length];
         names=new TextDisplay[slots.length];
         status=new TextDisplay[slots.length];
         wires=new BlockDisplay[slots.length];
         for (int i=0;i<slots.length;i++) {
-            Part part=slots[i];
-            int x=tabX(part),y=tabY(part);
+            int x=tabX(slots[i]),y=tabY(slots[i]);
             cards[i]=image(x,y,144,32,1,null);
-            names[i]=label(x-11,y,1.02f);
-            status[i]=label(x+46,y,1.01f);
+            names[i]=label(x+12,y-6.5f,.91f);
+            status[i]=label(x+12,y+6,1.04f);
             wires[i]=bar(x,y,1,1,Material.LIGHT_GRAY_CONCRETE);
         }
         model=create(ItemDisplay.class);
@@ -180,83 +174,140 @@ final class Workbench {
         }
     }
 
-    private String statusOf(Part part) {
-        return stock.has(gun,part)?"on":stock.available(part)?"off":"locked";
+    private static String nameOf(Attachment item) { return item==null?"装備なし":item.name; }
+    private String detail(Attachment item) {
+        return item==null?"":item.rarity.name+"   "+item.effect();
     }
 
     private void refresh() {
-        Part part=slots[index];
-        boolean installed=stock.has(gun,part),canFit=installed||stock.available(part);
-        var parts=EnumSet.copyOf(stock.mounted.get(gun));
-        if (trial) { if (installed) parts.remove(part); else parts.add(part); }
-        ItemStack preview=Kit.gun(gun,false);
-        Kit.setParts(preview,parts);
-        model.setItemStack(preview);
-        previousCount=stock.bag.hashCode();
+        Part slot=slots[index];
+        var equipped=stock.equipped(gun,slot);
+        options=stock.options(gun,slot);
+        if (selected!=null && !options.contains(selected)) selected=equipped;
+        revision=stock.revision();
+
+        // Never substitute the highlighted option for the actual model.
+        ItemStack current=Kit.gun(gun,false);
+        Kit.setParts(current,stock.mounted.get(gun));
+        model.setItemStack(current);
         write(count,"装着数  "+stock.mounted.get(gun).size()+" / "+slots.length,WHITE);
-        write(state,trial?"試着中  /  未確定":"現在の装備",trial?GOLD:MINT);
-        texture(trialBanner,trial?"bench_trial":null);
-        write(trialLabel,trial?(installed?"取り外し後の姿":"装着後の姿"):"",GOLD);
-        write(partName,part.name,WHITE);
-        String supply=stock.unlimited()?"試射用":"予備 "+stock.bag.getOrDefault(part,0);
-        write(quantity,(installed?"装着中":"未装着")+"   /   "+supply,installed?MINT:WHITE);
-        for(int i=0;i<slots.length;i++) {
+        write(state,listing?"02   アイテム選択":"01   部位選択",MINT);
+        boolean movable=listing?!options.isEmpty():slots.length>1;
+        texture(canvas,movable?"workbench":"workbench_single");
+        write(wheel,listing?"アイテム選択":movable?"ホイールで選択":"対応は1部位",WHITE);
+        write(right,listing?"右クリックで戻る":"右クリックで閉じる",WHITE);
+        for (int i=0;i<slots.length;i++) {
             Part tab=slots[i];
-            boolean on=stock.has(gun,tab),focus=i==index;
-            texture(cards[i],"bench_"+statusOf(tab)+(focus?"_focus":""));
-            write(names[i],tab.name,focus||on?WHITE:DIM);
-            write(status[i],on?"装着中":stock.available(tab)?"未装着":"未所持",on?MINT:DIM);
-            wires[i].setBlock((focus?Material.WHITE_CONCRETE:on?Material.CYAN_CONCRETE:Material.GRAY_CONCRETE).createBlockData());
+            var item=stock.equipped(gun,tab);
+            boolean focus=i==index;
+            String style=item!=null?"on":stock.options(gun,tab).isEmpty()?"locked":"off";
+            texture(cards[i],"bench_"+style+(focus?"_focus":""));
+            write(names[i],tab.name+(item!=null?"  /  装備中":""),item!=null?MINT:DIM);
+            write(status[i],nameOf(item),item!=null||focus?WHITE:DIM);
+            wires[i].setBlock((focus?Material.WHITE_CONCRETE:item!=null?Material.CYAN_CONCRETE:Material.GRAY_CONCRETE).createBlockData());
         }
 
-        // These two columns never flip when previewing: left is the saved state, right the next click.
-        write(change,installed?"解除後":"装着後",installed?GOLD:MINT);
-        String standard=part==Part.MAG?seconds(gun.reload):"100%";
-        String improved=switch(part){case LASER->"75%";case GRIP->"80%";case MAG->seconds(Math.round(gun.reload*.75f));};
-        write(before,installed?improved:standard,WHITE);
-        write(after,installed?standard:improved,installed?GOLD:MINT);
-        float fraction=switch(part) {
-            case GRIP -> .8f;
-            case LASER -> .75f;
-            case MAG -> Math.round(gun.reload*.75f)/(float)gun.reload;
-        };
-        hud.resize(meter,frame(110,-19,1.5f,60*(installed?fraction:1),4,.3f));
-        hud.resize(nextMeter,frame(188,-19,1.5f,60*(installed?1:fraction),4,.3f));
-        nextMeter.setBlock((installed?Material.ORANGE_CONCRETE:Material.CYAN_CONCRETE).createBlockData());
-        write(hint,part==Part.GRIP?"反動":part==Part.LASER?"腰撃ちのばらつき":"装填時間",DIM);
-        texture(button,"bench_action_"+statusOf(part));
-        write(action,!canFit?"未所持  /  拾って装着":installed?"左クリックで外す":"左クリックで装着",canFit?INK:WHITE);
-        write(compareKey,trial?"現在の装備に戻す":installed?"外した姿を見る":"装着を試す",trial?GOLD:WHITE);
+        if (listing) renderOptions(slot,equipped);
+        else renderSlot(slot,equipped);
     }
 
-    private static String seconds(int ticks) { return String.format(Locale.ROOT,"%.2f秒",ticks/20.0); }
+    private void row(int i,String style,String text,int tint,String tag,int tagColor) {
+        texture(rows[i],style==null?null:"bench_"+style);
+        write(labels[i],text,tint);
+        write(tags[i],tag,tagColor);
+    }
+
+    private void action(String style,String text) {
+        texture(button,"bench_action_"+style);
+        write(action,text,style.equals("locked")?WHITE:INK);
+    }
+
+    private void renderSlot(Part slot,Attachment equipped) {
+        write(partName,slot.name,WHITE);
+        row(0,null,"現在の装備",DIM,"",WHITE);
+        row(1,"field",nameOf(equipped),equipped==null?WHITE:MINT,"",WHITE);
+        row(2,null,options.isEmpty()?"対応品なし":stock.unlimited()?"試射用":"装備可能",DIM,options.size()+" 種",WHITE);
+        write(hint,equipped!=null?detail(equipped):options.isEmpty()?"マップで拾えます":"",DIM);
+        if (options.isEmpty()) action("locked","手持ちなし");
+        else action("off","左クリックで一覧");
+    }
+
+    private int cursor() { return selected==null?0:options.indexOf(selected)+1; }
+    private void renderOptions(Part slot,Attachment equipped) {
+        int cursor=cursor(),size=options.size()+1;
+        int start=Math.clamp(cursor-1,0,Math.max(0,size-rows.length));
+        write(partName,slot.name+"   "+(cursor+1)+" / "+size,WHITE);
+        for (int i=0;i<rows.length;i++) {
+            int pos=start+i;
+            if (pos>=size) { row(i,null,"",WHITE,"",WHITE); continue; }
+            Attachment item=pos==0?null:options.get(pos-1);
+            boolean worn=item==equipped;
+            String tag=worn?(item==null?"現在":"装備中"):item==null||stock.unlimited()?"":"×"+stock.count(item);
+            row(i,pos==cursor?"cursor":"row",nameOf(item),item==null?WHITE:item.rarity.color,tag,worn?MINT:DIM);
+        }
+        write(hint,selected!=null?detail(selected):equipped!=null?"装備を外す":"装備なし",
+                selected==null?DIM:selected.rarity.color);
+        if (selected==equipped) action("off","左クリックで戻る");
+        else if (selected==null) action("on","左クリックで外す");
+        else action("off",equipped==null?"左クリックで装備":"左クリックで交換");
+    }
+
     void scroll(int delta) {
-        if (slots.length==1) return;
-        index=Math.floorMod(index+delta,slots.length);
-        trial=false;
-        owner.playSound(owner.getLocation(),Sound.UI_BUTTON_CLICK,.20f,1.55f);
+        if (listing) {
+            int next=Math.floorMod(cursor()+delta,options.size()+1);
+            selected=next==0?null:options.get(next-1);
+        } else {
+            if (slots.length==1) return;
+            index=Math.floorMod(index+delta,slots.length);
+        }
+        owner.playSound(owner.getLocation(),Sound.UI_BUTTON_CLICK,.2f,1.55f);
         refresh();
     }
-    void compare() {
-        ignoreUntil=age+5; // Q also generates a swing on vanilla clients.
-        trial=!trial;
+
+    void ignoreDropSwing() { ignoreUntil=age+5; }
+
+    // Vanilla repeats use every four ticks. A held right button should only go back one level.
+    boolean back() {
+        int gap=age-lastBack;
+        lastBack=age;
+        if (gap<=5) return false;
+        if (!listing) return true;
+        listing=false;
+        selected=null;
+        ignoreUntil=age+3;
         refresh();
+        return false;
     }
+
     boolean confirm() {
         if (age<ignoreUntil || age<4) return false;
         int gap=age-lastClick;
         lastClick=age;
-        if (gap<7) return false; // Holding attack must not repeatedly equip and unequip.
-        Part part=slots[index];
-        boolean success=stock.change(gun,part,!stock.has(gun,part));
-        owner.playSound(owner.getLocation(),success?Sound.ITEM_ARMOR_EQUIP_IRON:Sound.BLOCK_NOTE_BLOCK_BASS,.6f,1.4f);
-        if (success) trial=false;
+        if (gap<6) return false;
+        Part slot=slots[index];
+        if (!listing) {
+            if (options.isEmpty()) {
+                owner.playSound(owner.getLocation(),Sound.BLOCK_NOTE_BLOCK_BASS,.6f,1.4f);
+                return false;
+            }
+            listing=true;
+            selected=stock.equipped(gun,slot);
+            if (selected==null) selected=options.getFirst();
+            owner.playSound(owner.getLocation(),Sound.UI_BUTTON_CLICK,.3f,1.2f);
+            refresh();
+            return false;
+        }
+        boolean changed=stock.change(gun,slot,selected);
+        listing=false;
+        selected=null;
+        if (changed) owner.playSound(owner.getLocation(),Sound.ITEM_ARMOR_EQUIP_IRON,.6f,1.4f);
         refresh();
-        return success;
+        return changed;
     }
+
     void tick() {
         age++;
-        if (previousCount!=stock.bag.hashCode()) refresh();
+        if (revision!=stock.revision()) refresh();
         if (age%2==0) animate();
         hud.tick();
     }
