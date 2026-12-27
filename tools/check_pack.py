@@ -37,12 +37,19 @@ with zipfile.ZipFile(pack) as z:
         pixels=zlib.decompress(png[41:])
         stride=1+width*4
         assert len(pixels)==stride*height
-        # A symmetric two-by-two centre stays at the exact normalized midpoint.
-        gold=bytes.fromhex('ffe89eff')
-        assert pixels.count(gold)==4
-        for row in (height//2-1,height//2):
-            start=row*stride+1+4*(width//2-1)
-            assert pixels[start:start+8]==gold*2
+        # Every mark is mirrored about the viewport centre, even the keyline.
+        assert width%2==height%2==0
+        def pixel(x,y):
+            start=(height//2+y)*stride+1+4*(width//2+x)
+            return pixels[start:start+4]
+        for y in range(54):
+            for x in range(54):
+                assert pixel(x,y)==pixel(-x-1,y)==pixel(x,-y-1)==pixel(-x-1,-y-1)
+        if name in ('ads','scope'):
+            assert pixel(0,0)[0]==pixel(0,0)[3]==255 and pixel(1,0)[1]<50
+        else:
+            assert pixel(0,0)[3]==0
+            assert any(pixel(x,0)[3]>200 for x in range(3,18))
     for weapon in WEAPONS:
         for suffix in ('','_held'):
             item=root+'items/'+weapon.name.lower()+suffix+'.json'

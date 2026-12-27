@@ -1,52 +1,51 @@
-"""Generate main-hand camera overlays in normalized screen coordinates."""
+"""Screen-centred sights, generated independently from hand animation."""
 import math
 import struct
 import zlib
 from hud_font import chunk
 
-WIDTH,HEIGHT=960,540
-INK=bytes.fromhex('061014df')
-MINT=bytes.fromhex('79fff0ff')
-GOLD=bytes.fromhex('ffe89eff')
+# A 2-texel stroke must survive nearest sampling down to a 640x360 window.
+WIDTH,HEIGHT=1248,702
+# Central gap radius and stroke length in overlay texels.
+HIP={'AR':(3,4),'SMG':(2,4),'SG':(9,5),'SR':(4,3),'LMG':(3,5),'HG':(2,3)}
+
+def sight(kind,x,y):
+    # Compute all four quadrants from the same pixel-centre distances.
+    u,v=max(x,y),min(x,y)
+    if kind in ('ads','scope'):
+        r=math.hypot(x,y)*900/HEIGHT
+        u*=900/HEIGHT
+        # A bright core stays visible against the orange centre of the targets.
+        if r<1: return (255,169,137,255)
+        if r<2.1: return (255,27,23,255)
+        if r<3: return (119,7,11,178)
+        if r<6: return (255,31,24,round(72*(6-r)/3))
+        if kind=='scope' and 7<u<53:
+            # Keep the optic open, with heavier posts at the edge.
+            half=2 if u>42 else 1
+            if 17<u<19 or 37<u<39: half=3
+            if 27<u<29: half=4
+            if v<half: return (10,13,15,218 if half>1 else 185)
+            if v<half+1: return (245,247,246,45)
+        return None
+    gap,length=HIP[kind]
+    if gap<u<gap+length and v<1:
+        return (252,253,255,226)
+    if gap-1<u<gap+length+1 and v<2:
+        return (5,9,12,90 if gap<u<gap+length or v<1 else 35)
+    return None
 
 def draw(kind):
-    # The origin falls between the middle four texels. Mirror marks around
-    # that point, not a particular pixel, to keep the aim point at UV (.5,.5).
     pixels=bytearray((1+WIDTH*4)*HEIGHT)
-    def pixel(x,y,color):
-        at=(y+HEIGHT//2)*(1+WIDTH*4)+1+4*(x+WIDTH//2)
-        pixels[at:at+4]=color
-    def stroke(x,y,w,h,color=MINT):
-        for j in range(y-h-1,y+h+1):
-            for i in range(x-w-1,x+w+1):
-                pixel(i,j,color if x-w<=i<x+w and y-h<=j<y+h else INK)
-    if kind=='SG':
-        for y in range(-18,18):
-            for x in range(-18,18):
-                r=math.hypot(x+.5,y+.5)
-                angle=math.atan2(y+.5,x+.5)
-                if 14<=r<18 and math.cos(8*angle)>-.35:
-                    pixel(x,y,MINT if 15<=r<17 and math.cos(8*angle)>.1 else INK)
-    elif kind in ('ads','scope'):
-        if kind=='scope':
-            for i in range(12,42):
-                for k in (i,-1-i):
-                    for axis in (-1,0):
-                        pixel(k,axis,INK)
-                        pixel(axis,k,INK)
-        for s in (-1,1):
-            stroke(s*7,0,2,1)
-    else:
-        offset={'AR':10,'SMG':8,'SR':13,'LMG':12,'HG':7}[kind]
-        for s in (-1,1):
-            stroke(s*offset,0,2,1)
-        if kind!='SR':
-            stroke(0,offset,1,2)
-        if kind not in ('SR','HG'):
-            stroke(0,-offset,1,2)
-    stroke(0,0,1,1,GOLD)
+    radius=54 if kind=='scope' else 20
+    for y in range(-radius,radius):
+        for x in range(-radius,radius):
+            color=sight(kind,abs(x+.5),abs(y+.5))
+            if color is not None:
+                i=(y+HEIGHT//2)*(1+WIDTH*4)+1+4*(x+WIDTH//2)
+                pixels[i:i+4]=bytes(color)
     header=struct.pack('>IIBBBBB',WIDTH,HEIGHT,8,6,0,0,0)
-    return (b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
+    return (bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)+
             chunk(b'IDAT',zlib.compress(pixels,9))+chunk(b'IEND',b''))
 
 def generate(weapons,resource):
