@@ -57,4 +57,9 @@ tasks.register('checkLoadout', JavaExec) {
 tasks.register('checkCatalog', Exec) {
     commandLine 'python', 'tools/test_catalog.py'
 }
-tasks.named('check') { dependsOn 'checkLoadout', 'checkCatalog' }
+tasks.register('checkPointer', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'jp.kestrel.BenchPointerChecks'
+}
+tasks.named('check') { dependsOn 'checkLoadout', 'checkCatalog', 'checkPointer' }

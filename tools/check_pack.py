@@ -36,6 +36,20 @@ with zipfile.ZipFile(pack) as z:
         assert struct.unpack('>IIBB',png[16:26])==(w,h,8,2),name
         pixels=zlib.decompress(png[41:])
         assert len(pixels)==(w*3+1)*h and pixels[::w*3+1]==bytes(h),name
+    for name,color in [('bench_pointer','ecf7fc'),('bench_pointer_hot','67f3cd')]:
+        assert root+'items/'+name+'.json' in paths
+        png=z.read(root+'textures/item/'+name+'.png')
+        w,h=112,144
+        assert struct.unpack('>IIBB',png[16:26])==(w,h,8,6),name
+        pixels=zlib.decompress(png[41:])
+        stride=w*4+1
+        assert len(pixels)==stride*h and pixels[::stride]==bytes(h),name
+        def pointer_pixel(x,y):
+            pos=1+8*(y*stride+x*4)
+            return pixels[pos:pos+4]
+        assert pointer_pixel(1,1)==bytes.fromhex('041019ff'),name
+        assert pointer_pixel(4,7)==bytes.fromhex(color+'ff'),name
+        assert pointer_pixel(12,1)==pointer_pixel(1,17)==bytes(4),name
     for suffix,w,h in [('',15,15),('_attack_indicator_background',16,4),
                        ('_attack_indicator_progress',16,4),('_attack_indicator_full',16,16)]:
         png=z.read('assets/minecraft/textures/gui/sprites/hud/crosshair'+suffix+'.png')

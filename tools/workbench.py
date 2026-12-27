@@ -97,18 +97,42 @@ class Surface:
             self.rect(x+6,y+9,2,3,bg)
 
     def save(self,name,resource,write):
-        assert all(len(row)==self.w*3 for row in self.rows)
-        header=struct.pack('>IIBBBBB',self.w,self.h,8,2,0,0,0)
-        raw=b''.join(b'\0'+row for row in self.rows)
-        resource('textures/item/'+name+'.png',b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
-                 chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
-        face=dict(uv=[0,0,16,16],texture='#board')
-        write('models/'+name+'.json',dict(textures=dict(board='kestrel:item/'+name,particle='#board'),
-              elements=[{'from':[0,0,7.99],'to':[16,16,8.01],'shade':False,'light_emission':15,
-                         'faces':dict(north=face,south=face)}]))
-        write('items/'+name+'.json',dict(model=dict(type='minecraft:model',model='kestrel:'+name)))
+        flat_item(name,self.w,self.rows,resource,write)
+
+def flat_item(name,width,rows,resource,write,alpha=False):
+    assert all(len(row)==width*(4 if alpha else 3) for row in rows)
+    header=struct.pack('>IIBBBBB',width,len(rows),8,6 if alpha else 2,0,0,0)
+    raw=b''.join(b'\0'+row for row in rows)
+    resource('textures/item/'+name+'.png',b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
+             chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
+    face=dict(uv=[0,0,16,16],texture='#board')
+    write('models/'+name+'.json',dict(textures=dict(board='kestrel:item/'+name,particle='#board'),
+          elements=[{'from':[0,0,7.99],'to':[16,16,8.01],'shade':False,'light_emission':15,
+                     'faces':dict(north=face,south=face)}]))
+    write('items/'+name+'.json',dict(model=dict(type='minecraft:model',model='kestrel:'+name)))
+
+def pointer(resource,write,hot):
+    # A 14 x 18 arrow with its hotspot at (1,1). Keep both dimensions mip-aligned.
+    scale=8
+    rows=[bytearray(14*scale*4) for _ in range(18*scale)]
+    def polygon(color,vertices):
+        rgba=bytes.fromhex(color+'ff')
+        for i,row in enumerate(rows):
+            y=(i+.5)/scale
+            edges=sorted(round((x+(y-v)*(u-x)/(w-v))*scale)
+                         for (x,v),(u,w) in zip(vertices,vertices[1:]+vertices[:1])
+                         if min(v,w)<=y<max(v,w))
+            for left,right in zip(edges[::2],edges[1::2]):
+                row[left*4:right*4]=rgba*(right-left)
+
+    polygon('041019',[(.5,.5),(13.75,11),(8.5,11),(11,16),(6.75,17.875),(4.25,12.5),(.5,16)])
+    polygon(MINT if hot else WHITE,[(1.5,2.5),(10.875,10),(6.875,10),(9.625,15.5),
+                                    (7.25,16.5),(4.625,10.875),(1.5,13.75)])
+    polygon(WHITE if hot else MINT,[(6.375,14.625),(8.75,13.75),(9.625,15.5),(7.25,16.5)])
+    flat_item('bench_pointer_hot' if hot else 'bench_pointer',14*scale,rows,resource,write,alpha=True)
 
 def panel(resource,write):
+    for hot in (False,True): pointer(resource,write,hot)
     board=Surface(544,288,INK)
     for y in range(40,244):
         for x in range(8,358):

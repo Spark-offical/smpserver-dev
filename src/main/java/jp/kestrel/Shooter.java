@@ -240,7 +240,12 @@ final class Shooter {
     void endMining(Block b) { input.abort(b); }
 
     void swing() {
-        if (editing()) { if (workbench.confirm()) updateParts(); return; }
+        if (editing()) {
+            var action=workbench.confirm();
+            if (action==Workbench.Click.CLOSE) closeBench();
+            else if (action==Workbench.Click.UPDATE) updateParts();
+            return;
+        }
         if (clock>=ignoreSwingUntil && inspect<0 && (weapon.auto() || !input.pressed(clock))) trigger();
     }
 

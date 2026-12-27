@@ -8,9 +8,11 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.bukkit.Location;
 import org.bukkit.craftbukkit.entity.CraftEntity;
 import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
@@ -22,6 +24,8 @@ final class ScreenHud {
     private final CraftPlayer owner;
     private final float side, unit, depth, top;
     private final boolean centered;
+    private final Entity camera,seat;
+    private final Location opening,view;
     private final List<Part> parts=new ArrayList<>();
     private float lastPitch=Float.NaN, lastHeight;
     private boolean visible;
@@ -43,8 +47,33 @@ final class ScreenHud {
         this.top=top;
         this.depth=depth;
         centered=side==0;
+        if (centered) {
+            opening=owner.getLocation();
+            // Empty displays have zero height. One is the fixed lens and UI anchor.
+            // The other keeps the vanilla passenger look stream active while spectating.
+            view=owner.getEyeLocation();
+            var forward=view.getDirection().multiply(.43);
+            if (view.clone().add(forward).getBlock().isPassable()) view.add(forward);
+            camera=emptyDisplay(view);
+            seat=emptyDisplay(opening);
+        } else {
+            opening=view=null;
+            camera=seat=null;
+        }
         // 1080 virtual pixels high, deck 160 x 68 units, 2.25 px/unit.
         unit=(float)(depth*Math.tan(Math.toRadians(fov*.5))/240);
+    }
+
+    private static Entity emptyDisplay(Location location) {
+        return ((CraftEntity)location.getWorld().createEntity(location,ItemDisplay.class)).getHandle();
+    }
+
+    // Place the pointer closer than the 3D model. Scale its XY coordinates and size
+    // by the same ratio as its depth so its tip stays on the hit-tested panel pixel.
+    void pointer(ItemDisplay arrow,float x,float y) {
+        float ratio=.48f;
+        resize(arrow,new Transformation(new Vector3f((x+6-272)*ratio,(144-y-8)*ratio,depth*(1-ratio)/unit),
+                new Quaternionf(),new Vector3f(14*ratio,18*ratio,1),new Quaternionf()));
     }
 
     void add(Display display) {
@@ -82,8 +111,8 @@ final class ScreenHud {
     }
 
     void tick() {
-        float pitch=owner.getPitch();
-        float height=(float)(owner.getHeight()-owner.getEyeHeight());
+        float pitch=centered?0:owner.getPitch();
+        float height=centered?0:(float)(owner.getHeight()-owner.getEyeHeight());
         // The client already handles walking, yaw and pitch. Only refresh the
         // small head-to-eye offset if the elevation changed appreciably.
         if (!fixed && (!visible || Math.abs(pitch-lastPitch)>.7f || height!=lastHeight)) {
@@ -92,7 +121,15 @@ final class ScreenHud {
             for (Part part:parts) position(part);
         }
         List<Packet<? super ClientGamePacketListener>> packets=new ArrayList<>();
-        var at=owner.getEyeLocation();
+        var at=centered?view:owner.getEyeLocation();
+        if (centered && !visible) {
+            var player=owner.getHandle();
+            var offset=player.getVehicleAttachmentPoint(seat);
+            var base=opening.clone().add(offset.x,offset.y,offset.z);
+            packets.add(spawn(seat,base));
+            packets.add(spawn(camera,view));
+            packets.add(passengers(seat.getId(),new int[]{player.getId()}));
+        }
         for (Part p:parts) {
             Entity e=p.entity;
             if (!visible) packets.add(new ClientboundAddEntityPacket(e.getId(),e.getUUID(),
@@ -103,20 +140,32 @@ final class ScreenHud {
             if (changes!=null && !changes.isEmpty())
                 packets.add(new ClientboundSetEntityDataPacket(e.getId(),changes));
         }
-        if (!visible) packets.add(passengers());
+        if (!visible) {
+            var anchor=centered?camera:owner.getHandle();
+            int[] ids=java.util.stream.IntStream.concat(anchor.getPassengers().stream().mapToInt(Entity::getId),
+                    parts.stream().mapToInt(p->p.entity.getId())).toArray();
+            packets.add(passengers(anchor.getId(),ids));
+            if (centered) {
+                packets.add(new ClientboundSetCameraPacket(camera));
+                if (Math.abs(opening.getPitch())>40)
+                    packets.add(new ClientboundPlayerRotationPacket(0,true,0,false));
+            }
+        }
         if (!packets.isEmpty()) owner.getHandle().connection.send(new ClientboundBundlePacket(packets));
         visible=true;
     }
 
     // Never actually mount anything on the server, or advertise the UI to other clients.
-    private ClientboundSetPassengersPacket passengers() {
+    private static ClientboundAddEntityPacket spawn(Entity e,Location at) {
+        return new ClientboundAddEntityPacket(e.getId(),e.getUUID(),at.getX(),at.getY(),at.getZ(),
+                at.getPitch(),at.getYaw(),e.getType(),0,Vec3.ZERO,at.getYaw());
+    }
+
+    private static ClientboundSetPassengersPacket passengers(int vehicle,int[] riders) {
         var buf=new FriendlyByteBuf(Unpooled.buffer());
         try {
-            var player=owner.getHandle();
-            buf.writeVarInt(player.getId());
-            buf.writeVarInt(player.getPassengers().size()+parts.size());
-            for (Entity e:player.getPassengers()) buf.writeVarInt(e.getId());
-            for (Part p:parts) buf.writeVarInt(p.entity.getId());
+            buf.writeVarInt(vehicle);
+            buf.writeVarIntArray(riders);
             return ClientboundSetPassengersPacket.STREAM_CODEC.decode(buf);
         } finally {
             buf.release();
@@ -124,8 +173,17 @@ final class ScreenHud {
     }
 
     void hide() {
-        if (visible && owner.isOnline()) owner.getHandle().connection.send(
-                new ClientboundRemoveEntitiesPacket(parts.stream().mapToInt(p->p.entity.getId()).toArray()));
+        if (visible && owner.isOnline()) {
+            var player=owner.getHandle();
+            var remove=new ClientboundRemoveEntitiesPacket(parts.stream().mapToInt(p->p.entity.getId()).toArray());
+            if (centered) {
+                // Restore the camera before destroying its target. No server-side seat or gamemode change.
+                player.connection.send(new ClientboundBundlePacket(List.of(
+                        new ClientboundSetCameraPacket(player),passengers(seat.getId(),new int[0]),
+                        remove,new ClientboundRemoveEntitiesPacket(camera.getId(),seat.getId()),
+                        new ClientboundPlayerRotationPacket(opening.getYaw(),false,opening.getPitch(),false))));
+            } else player.connection.send(remove);
+        }
         visible=false;
     }
 

@@ -97,7 +97,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
                 .append(Component.text("試射レーン  /  "+Weapon.ALL.length+" WEAPONS",NamedTextColor.WHITE)));
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
-        p.sendMessage("Shift＋F  武器カスタム　ホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
+        p.sendMessage("Shift＋F  武器カスタム　マウスかホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
         p.sendMessage("後ろのボタンでバトロワ参加  /br join   1人は下見、2〜5人で対戦  /br leave で帰還");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
@@ -111,6 +111,11 @@ public final class Kestrel extends JavaPlugin implements Listener {
         battle.leave(e.getPlayer(),true);
         var s=users.remove(e.getPlayer().getUniqueId());
         if (s!=null) s.close();
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void teleport(PlayerTeleportEvent e) {
+        var shooter=users.get(e.getPlayer().getUniqueId());
+        if (shooter!=null && shooter.editing()) shooter.closeBench();
     }
     @EventHandler public void loaded(PlayerResourcePackStatusEvent e) {
         if (!LocalPack.PACK_ID.equals(e.getID())) return;

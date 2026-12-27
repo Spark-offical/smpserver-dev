@@ -31,7 +31,11 @@ final class Workbench {
     private final TextDisplay count,partName,hint,action,state,wheel,right;
     private final TextDisplay[] names,status;
     private final ItemDisplay[] cards;
-    private final ItemDisplay button,canvas;
+    private final ItemDisplay button,canvas,arrow;
+    private final BenchPointer pointer;
+    private int firstRow;
+    private boolean hot;
+    enum Click { NONE, UPDATE, CLOSE }
     private final BlockDisplay[] wires;
     private final ItemDisplay[] rows=new ItemDisplay[3];
     private final TextDisplay[] labels=new TextDisplay[3],tags=new TextDisplay[3];
@@ -48,6 +52,7 @@ final class Workbench {
         this.gun=gun;
         this.stock=stock;
         hud=ScreenHud.workbench(p,fov);
+        pointer=new BenchPointer(p.getYaw(),p.getPitch());
         slots=Arrays.stream(Part.values()).filter(part->part.fits(gun)).toArray(Part[]::new);
         for (int i=0;i<slots.length;i++) {
             if (stock.equipped(gun,slots[i])!=null) { index=i; break; }
@@ -87,6 +92,7 @@ final class Workbench {
         model.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
         model.setInterpolationDuration(2);
         hud.add(model);
+        arrow=image(0,0,14,18,1,"bench_pointer");
         refresh();
         animate();
         hud.tick();
@@ -209,6 +215,11 @@ final class Workbench {
 
         if (listing) renderOptions(slot,equipped);
         else renderSlot(slot,equipped);
+        if (!pointer.mouse) {
+            if (listing) pointer.snap(491,93+31*(cursor()-firstRow)+3);
+            else pointer.snap(tabX(slot)+47,tabY(slot)+6);
+        }
+        drawPointer();
     }
 
     private void row(int i,String style,String text,int tint,String tag,int tagColor) {
@@ -235,10 +246,12 @@ final class Workbench {
     private int cursor() { return selected==null?0:options.indexOf(selected)+1; }
     private void renderOptions(Part slot,Attachment equipped) {
         int cursor=cursor(),size=options.size()+1;
-        int start=Math.clamp(cursor-1,0,Math.max(0,size-rows.length));
+        // Wheel selection can page the list. Hover must never slide rows under the tip.
+        if (!pointer.mouse || cursor<firstRow || cursor>=firstRow+rows.length)
+            firstRow=Math.clamp(cursor-1,0,Math.max(0,size-rows.length));
         write(partName,slot.name+"   "+(cursor+1)+" / "+size,WHITE);
         for (int i=0;i<rows.length;i++) {
-            int pos=start+i;
+            int pos=firstRow+i;
             if (pos>=size) { row(i,null,"",WHITE,"",WHITE); continue; }
             Attachment item=pos==0?null:options.get(pos-1);
             boolean worn=item==equipped;
@@ -252,12 +265,49 @@ final class Workbench {
         else action("off",equipped==null?"左クリックで装備":"左クリックで交換");
     }
 
+    private int cardAtTip() {
+        for (int i=0;i<slots.length;i++)
+            if (pointer.over(tabX(slots[i]),tabY(slots[i]),144,32)) return i;
+        return -1;
+    }
+
+    private void drawPointer() {
+        boolean active=pointer.exit() || pointer.back() || cardAtTip()>=0 ||
+                (pointer.action() && !options.isEmpty()) || (listing ? pointer.row(firstRow,options.size())>=0 :
+                pointer.field() && !options.isEmpty());
+        if (active!=hot) {
+            hot=active;
+            texture(arrow,hot?"bench_pointer_hot":"bench_pointer");
+        }
+        hud.pointer(arrow,pointer.x,pointer.y);
+    }
+
+    private void movePointer() {
+        if (!pointer.move(owner.getYaw(),owner.getPitch())) return;
+        if (listing) {
+            int row=pointer.row(firstRow,options.size());
+            if (row>=0 && row!=cursor()) {
+                selected=row==0?null:options.get(row-1);
+                refresh();
+                return;
+            }
+        } else {
+            int card=cardAtTip();
+            if (card>=0 && card!=index) {
+                index=card;
+                refresh();
+                return;
+            }
+        }
+        drawPointer();
+    }
+
     void scroll(int delta) {
+        pointer.mouse=false;
         if (listing) {
             int next=Math.floorMod(cursor()+delta,options.size()+1);
             selected=next==0?null:options.get(next-1);
         } else {
-            if (slots.length==1) return;
             index=Math.floorMod(index+delta,slots.length);
         }
         owner.playSound(owner.getLocation(),Sound.UI_BUTTON_CLICK,.2f,1.55f);
@@ -279,35 +329,56 @@ final class Workbench {
         return false;
     }
 
-    boolean confirm() {
-        if (age<ignoreUntil || age<4) return false;
+    Click confirm() {
+        if (age<ignoreUntil || age<4) return Click.NONE;
         int gap=age-lastClick;
         lastClick=age;
-        if (gap<6) return false;
+        if (gap<6) return Click.NONE;
+        // Look and swing may arrive between two consecutive ticks.
+        movePointer();
+        if (pointer.mouse) {
+            if (pointer.exit()) return Click.CLOSE;
+            if (pointer.back()) return back()?Click.CLOSE:Click.NONE;
+            int card=cardAtTip();
+            if (card>=0 && listing) {
+                boolean same=card==index;
+                index=card;
+                listing=false;
+                selected=null;
+                refresh();
+                if (same) return Click.NONE;
+            } else if (listing) {
+                int row=pointer.row(firstRow,options.size());
+                if (row>=0) selected=row==0?null:options.get(row-1);
+                else if (!pointer.action()) return Click.NONE;
+            } else if (card<0 && !pointer.action() && !pointer.field()) return Click.NONE;
+        }
         Part slot=slots[index];
         if (!listing) {
             if (options.isEmpty()) {
                 owner.playSound(owner.getLocation(),Sound.BLOCK_NOTE_BLOCK_BASS,.6f,1.4f);
-                return false;
+                return Click.NONE;
             }
             listing=true;
             selected=stock.equipped(gun,slot);
             if (selected==null) selected=options.getFirst();
+            firstRow=Math.clamp(cursor()-1,0,Math.max(0,options.size()+1-rows.length));
             owner.playSound(owner.getLocation(),Sound.UI_BUTTON_CLICK,.3f,1.2f);
             refresh();
-            return false;
+            return Click.NONE;
         }
         boolean changed=stock.change(gun,slot,selected);
         listing=false;
         selected=null;
         if (changed) owner.playSound(owner.getLocation(),Sound.ITEM_ARMOR_EQUIP_IRON,.6f,1.4f);
         refresh();
-        return changed;
+        return changed?Click.UPDATE:Click.NONE;
     }
 
     void tick() {
         age++;
         if (revision!=stock.revision()) refresh();
+        movePointer();
         if (age%2==0) animate();
         hud.tick();
     }
