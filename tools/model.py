@@ -8,6 +8,18 @@ files={}
 active=''
 def resource(path,raw):
     files['assets/kestrel/'+path]=raw
+
+def hide_vanilla_crosshair():
+    # Original transparent sprites at the client atlas dimensions. Leave the
+    # optional hotbar attack meter and all other HUD elements untouched.
+    from hud_font import chunk
+    for name,w,h in [('crosshair',15,15),('crosshair_attack_indicator_full',16,16),
+                     ('crosshair_attack_indicator_background',16,4),('crosshair_attack_indicator_progress',16,4)]:
+        header=struct.pack('>IIBBBBB',w,h,8,6,0,0,0)
+        transparent=zlib.compress(bytes(h*(1+4*w)))
+        files['assets/minecraft/textures/gui/sprites/hud/'+name+'.png']=(
+            b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+chunk(b'IDAT',transparent)+chunk(b'IEND',b''))
+
 def write(path,data):
     if path.startswith('models/item/') and not path.endswith('/case.json'):
         path=path.replace('models/item/','models/item/'+active+'/')
@@ -141,11 +153,13 @@ def pose(frame):
     local={}
     include=['frame','bolt','mag','hand','sleeve','right','arm']
     step=frame-frame%2
+    optic=(-8.96,8.32-profile.sight*scale,-3.30)
     if frame==1 or (step in SHOT and frame%2):
-        f=1
-        rotation=tuple((1-f)*r for r in rotation)
-        offset=tuple(a*(1-f)+b*f for a,b in zip(offset,(-8.96,8.32-profile.sight*scale,-3.30)))
+        rotation=(0,0,0)
+        offset=optic
         include.append('dot')
+    elif frame<4 or step in SHOT:
+        include.append('hip_reticle')
     if step in SHOT:
         pitch,yaw,roll,x,y,z,bolt,lag=SHOT[step]
         weight=(.30 if frame%2 else 1)*profile.kick
@@ -190,6 +204,10 @@ def pose(frame):
     for piece in include:
         label='anim/%02d_%s'%(frame,piece)
         tr=transform(offset,rotation,scale,local.get(piece,(0,0,0)))
+        # View recoil already changes the aim direction. Applying the gun's
+        # cosmetic kick to the reticle as well would move it off the aim axis.
+        if piece=='dot': tr=transform(optic,(0,0,0),profile.scale)
+        if piece=='hip_reticle': tr=transform((-8.96,8.32,1.52),(0,0,0),1)
         if piece=='sleeve': tr['rotation']=[-34,0,-32]
         if piece=='arm': tr['rotation']=[-27,0,27]
         data={'parent':'kestrel:item/'+active+'/'+piece,'display':{'firstperson_righthand':tr,'firstperson_lefthand':tr}}
@@ -257,6 +275,7 @@ def generate():
     from cards import draw_cards
     from hud_font import generate as font
     atlas()
+    hide_vanilla_crosshair()
     silhouettes=[]
     for spec in WEAPONS:
         generate_weapon(spec)
