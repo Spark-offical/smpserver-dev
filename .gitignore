@@ -1,0 +1,8 @@
+.gradle/
+.work/
+build/
+server/
+*.log
+__pycache__/
+*.pyc
+*.class

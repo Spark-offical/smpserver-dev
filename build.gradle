@@ -1,0 +1,29 @@
+plugins { id 'java' }
+group = 'jp.kestrel'
+version = '1.0'
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+dependencies {
+    compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
+    // Use the matching Paper runtime for the channel hook and relative rotation packet.
+    compileOnly files('server/versions/1.21.11/paper-1.21.11.jar')
+    compileOnly fileTree('server/libraries') { include 'io/netty/**/*.jar', 'com/mojang/**/*.jar' }
+}
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.register('packZip', Zip) {
+    from('pack')
+    archiveFileName = 'Kestrel-Pack.zip'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.named('jar') {
+    dependsOn 'packZip'
+    archiveFileName = 'Kestrel.jar'
+    from(tasks.named('packZip'))
+    manifest { attributes 'paperweight-mappings-namespace': 'mojang' }
+}
+tasks.register('apiPath') { doLast { println sourceSets.main.compileClasspath.asPath } }

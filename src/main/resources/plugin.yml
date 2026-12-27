@@ -1,0 +1,9 @@
+name: Kestrel
+main: jp.kestrel.Kestrel
+version: '1.0.0'
+api-version: '1.21.11'
+description: A private firing lane and K-9 prototype for Java Edition
+commands:
+  k9:
+    description: 試射場と K-9 の操作
+    usage: /k9 [reset|ui|inspect|stats|pack|home]

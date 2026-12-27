@@ -1,0 +1,9 @@
+{
+  "shot":  {"sounds": ["kestrel:shot"]},
+  "far":   {"sounds": ["kestrel:far"]},
+  "brass": {"sounds": ["kestrel:brass"]},
+  "out":   {"sounds": ["kestrel:out"]},
+  "in":    {"sounds": ["kestrel:in"]},
+  "bolt":  {"sounds": ["kestrel:bolt"]},
+  "dry":   {"sounds": ["kestrel:dry"]}
+}

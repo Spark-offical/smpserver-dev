@@ -1,0 +1,58 @@
+package jp.kestrel;
+
+import com.mojang.datafixers.util.Pair;
+import io.netty.channel.ChannelDuplexHandler;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPromise;
+import java.util.ArrayList;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
+import org.bukkit.entity.Player;
+
+/** A charged crossbow selects the vanilla two-handed pose on observing clients only. */
+final class ObserverGrip extends ChannelDuplexHandler {
+    private static final String NAME="kestrel_observer";
+    private static final Identifier MODEL=Identifier.parse("kestrel:k9");
+    private static final Identifier HELD=Identifier.parse("kestrel:k9_held");
+    private final int self;
+
+    private ObserverGrip(int self) { this.self=self; }
+
+    static void install(Player player) {
+        var pipeline=((CraftPlayer)player).getHandle().connection.connection.channel.pipeline();
+        if (pipeline.get(NAME)==null)
+            pipeline.addAfter("encoder",NAME,new ObserverGrip(player.getEntityId()));
+    }
+
+    static void remove(Player player) {
+        var pipeline=((CraftPlayer)player).getHandle().connection.connection.channel.pipeline();
+        if (pipeline.get(NAME)!=null) pipeline.remove(NAME);
+    }
+
+    @Override public void write(ChannelHandlerContext ctx,Object msg,ChannelPromise promise) throws Exception {
+        if (msg instanceof ClientboundSetEquipmentPacket equipment && equipment.getEntity()!=self) {
+            var slots=equipment.getSlots();
+            for (int i=0;i<slots.size();i++) {
+                var slot=slots.get(i);
+                var gun=slot.getSecond();
+                if (slot.getFirst()!=EquipmentSlot.MAINHAND || !gun.is(Items.LIGHT)
+                        || !MODEL.equals(gun.get(DataComponents.ITEM_MODEL))) continue;
+                var visual=new ItemStack(Items.CROSSBOW);
+                visual.set(DataComponents.ITEM_MODEL,HELD);
+                visual.set(DataComponents.CHARGED_PROJECTILES,ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+                visual.set(DataComponents.CUSTOM_MODEL_DATA,gun.get(DataComponents.CUSTOM_MODEL_DATA));
+                var copy=new ArrayList<>(slots);
+                copy.set(i,Pair.of(EquipmentSlot.MAINHAND,visual));
+                msg=new ClientboundSetEquipmentPacket(equipment.getEntity(),copy);
+                break;
+            }
+        }
+        ctx.write(msg,promise);
+    }
+}

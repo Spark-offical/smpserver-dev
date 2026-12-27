@@ -1,0 +1,390 @@
+package jp.kestrel;
+
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
+import net.minecraft.network.protocol.game.ClientboundPlayerRotationPacket;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.block.Block;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.joml.Matrix4f;
+
+final class Shooter {
+    private static final int SIZE=24, RELOAD=36, INSPECT=46;
+    private static final int[] FIRE_POSES={4,6,100,102,104,106,108};
+    private static final int MINT=0x64f4d5, AMBER=0xffb85a, WHITE=0xeaf0f4, DIM=0x90acb7;
+    private final Player player;
+    private final Kestrel plugin;
+    private BlockDisplay impact;
+    private int impactUntil;
+    private final World world;
+    private final Deck deck;
+    private final List<Casing> cases=new ArrayList<>();
+    private final Random rng=ThreadLocalRandom.current();
+    private int ammo=SIZE, shots, hits, criticals, burst, cooldown, indicator, flash, clock;
+    private int reload=-1, inspect=-1, pose=-1, scopeUntil, lastShot=-100;
+    private int ignoreSwingUntil;
+    private boolean zoomed;
+    private float returnPitch, returnYaw, preShotPitch;
+    private final MiningInput input;
+    private static final NamespacedKey SCOPE=new NamespacedKey("kestrel","scope");
+    private String feedback="";
+    private record Casing(ItemDisplay entity, Location start, Vector velocity, int born) {}
+
+    Shooter(Kestrel plugin,Player player,World world) {
+        this.plugin=plugin;
+        this.player=player;
+        this.world=world;
+        deck=new Deck(plugin,player);
+        input=new MiningInput(player);
+    }
+
+    void reset() {
+        release();
+        player.clearActiveItem();
+        stopScope();
+        shots=hits=criticals=burst=cooldown=indicator=flash=0;
+        reload=inspect=-1;
+        ammo=SIZE;
+        pose=0;
+        var inv=player.getInventory();
+        inv.setHeldItemSlot(0);
+        if (!Kit.isGun(inv.getItem(0)) && inv.getItem(0)!=null && !inv.getItem(0).isEmpty()) {
+            int free=inv.firstEmpty();
+            if (free<0) { player.sendMessage("装備用に1枠空けてください。"); return; }
+            inv.setItem(free,inv.getItem(0));
+        }
+        inv.setItem(0,Kit.gun());
+        for (Casing c:cases) c.entity.remove();
+        cases.clear();
+    }
+
+    String stats() {
+        return "K-9   残弾 "+ammo+"/"+SIZE+"   命中 "+hits+"/"+shots+"   中心 "+criticals
+                +"   命中率 "+(shots>0?Math.round(100.0*hits/shots)+"%":"—");
+    }
+
+    void panel(String option) { deck.configure(option); }
+
+    private void sound(String id, float volume, float pitch) {
+        player.playSound(player.getEyeLocation(),"kestrel:"+id,SoundCategory.PLAYERS,volume,pitch);
+    }
+    private boolean held() { return Kit.isGun(player.getInventory().getItemInMainHand()); }
+    private void pose(int frame) {
+        if (pose==frame) return;
+        ItemStack gun=player.getInventory().getItemInMainHand();
+        if (!Kit.isGun(gun)) return;
+        Kit.setPose(gun,frame);
+        player.getInventory().setItemInMainHand(gun);
+        pose=frame;
+    }
+
+    // Passive use repeats every four client ticks. The pack reads key.use directly
+    // for immediate sight release; this short lease drives server-side accuracy and zoom.
+    void scopePulse() {
+        if (reload>=0) return;
+        inspect=-1;
+        scopeUntil=clock+5;
+    }
+
+    private void zoom(boolean enabled) {
+        if (zoomed==enabled) return;
+        var speed=player.getAttribute(Attribute.MOVEMENT_SPEED);
+        if (speed==null) return;
+        speed.removeModifier(SCOPE);
+        if (enabled) speed.addTransientModifier(new AttributeModifier(SCOPE,-.48,AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        zoomed=enabled;
+    }
+
+    private void stopScope() {
+        scopeUntil=0;
+        zoom(false);
+    }
+
+    void beginMining(Block b) {
+        if (reload<0 && input.start(b,clock)) trigger();
+    }
+
+    void endMining(Block b) { input.abort(b); }
+
+    void swing() {
+        if (clock>=ignoreSwingUntil && inspect<0) trigger();
+    }
+
+    // Vanilla also sends a main-hand swing after dropping an item. Disarm the
+    // fallback now, before Bukkit restores the cancelled drop to the slot.
+    void dropInspect() {
+        ignoreSwingUntil=clock+4;
+        if (reload>=0) return;
+        release();
+        inspect=0;
+        sound("out",.25f,1.35f);
+    }
+
+    void switchSlot() {
+        release();
+        reload=inspect=pose=-1;
+    }
+
+    void release() {
+        clearImpact();
+        input.clear();
+        stopScope();
+        burst=0;
+        flash=0;
+        returnPitch=returnYaw=0;
+    }
+
+    void trigger() {
+        if (reload>=0 || ammo==0) return;
+        inspect=-1;
+        if (cooldown==0) shoot();
+    }
+
+    void reload() {
+        if (!held() || reload>=0 || ammo>=SIZE) return;
+        release();
+        player.clearActiveItem();
+        inspect=-1;
+        reload=0;
+    }
+
+    void inspect() {
+        if (!held() || reload>=0 || !player.isOnline()) return;
+        player.clearActiveItem();
+        dropInspect();
+    }
+
+    void tick() {
+        clock++;
+        if (impact!=null && clock>=impactUntil) clearImpact();
+        if (cooldown>0) cooldown--;
+        if (indicator>0) indicator--;
+        Location loc=player.getLocation();
+        if (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9) {
+            release();
+            player.teleport(Range.spawn(world));
+        }
+        animateBrass();
+        boolean equipped=held();
+        // Finish the last muzzle flash first. Re-equipping an empty gun starts from zero.
+        if (equipped && ammo==0 && reload<0 && flash<=FIRE_POSES.length-2) reload();
+        if (equipped && reload<0 && inspect<0) {
+            input.track();
+            settle(loc.getPitch());
+        } else {
+            input.clear();
+            returnPitch=returnYaw=0;
+        }
+        // Vanilla may stop repeating use packets during a block attack. Preserve
+        // an existing scoped burst until ABORT, but never turn hip fire into ADS.
+        if (input.pressed(clock) && scopeUntil>=clock && ammo>0) scopeUntil=clock+5;
+        if (input.pressed(clock) && ammo>0 && cooldown==0) shoot();
+        boolean aim=equipped && clock<scopeUntil && reload<0 && inspect<0;
+        zoom(aim);
+        if (!equipped) {
+            reload=inspect=pose=-1;
+            scopeUntil=0;
+            burst=0;
+        } else if (reload>=0) {
+            pose(10+reload);
+            switch (reload) {
+                case 5 -> sound("out",.85f,1);
+                case 21 -> sound("in",.88f,1);
+                case 28 -> sound("bolt",.8f,1);
+            }
+            if (++reload==RELOAD) {
+                reload=-1;
+                ammo=SIZE;
+                pose(0);
+            }
+        } else if (inspect>=0) {
+            pose(50+inspect);
+            if (++inspect==INSPECT) inspect=-1;
+        } else {
+            int frame=aim ? 1 : ammo==0 ? 3 : player.isSprinting() ? 2 : 0;
+            if (flash>0) {
+                frame=FIRE_POSES[FIRE_POSES.length-flash]+(aim?1:0);
+            }
+            pose(frame);
+        }
+        // A press can arrive between ticks. Retire the flash only after its first visible pose.
+        if (flash>0) flash--;
+        deck.tick(ammo,SIZE,reload<0?-1:reload/(double)RELOAD,shots,hits,criticals,aim);
+        if (clock%5==0 || flash==FIRE_POSES.length-1 || indicator==1 || reload>=0) hud(equipped,aim);
+    }
+
+    private static Component ink(String s,int color) { return Component.text(s,TextColor.color(color)); }
+    private void hud(boolean held,boolean aim) {
+        if (!held) { player.sendActionBar(ink("1    K-9 を装備      /      試射レーン 01",MINT)); return; }
+        String state=reload>=0 ? "装填  "+"▰".repeat(reload/4)+"▱".repeat(9-reload/4)
+                : ammo==0 ? "F  再装填" : inspect>=0 ? "KESTREL   /   01" : aim ? "ADS" : "AUTO";
+        Component line=ink("K-9   ",DIM).append(ink((ammo<10?"0":"")+ammo,ammo>6?WHITE:AMBER))
+                .append(ink(" / 24    ",DIM)).append(ink(state,ammo==0||reload>=0?AMBER:MINT));
+        if (indicator>0 && reload<0) line=line.append(ink("     "+feedback,feedback.startsWith("✦")?AMBER:WHITE));
+        player.sendActionBar(line);
+    }
+
+    // Relative look packets compose with mouse input without a teleport or position lock.
+    private void rotate(float yaw,float pitch) {
+        ((CraftPlayer)player).getHandle().connection.send(
+                new ClientboundPlayerRotationPacket(yaw,true,pitch,true));
+    }
+
+    private void kick(boolean aim,float pitch) {
+        float ramp=Math.min(1f,(burst-1)/7f);
+        float scale=(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
+        float lift=Math.min(Math.max(0,pitch+90),scale*(1.08f+.42f*ramp));
+        float drift=scale*(float)(.22*Math.sin((burst-1)*.82)+rng.nextDouble(-.09,.09));
+        rotate(drift,-lift);
+        // Recover the mechanical kick, leaving sustained climb for the player to control.
+        returnPitch=Math.min(1.55f*scale,returnPitch+lift*(burst==1?.95f:.58f));
+        returnYaw-=drift*.70f;
+        preShotPitch=pitch;
+    }
+
+    private void settle(float pitch) {
+        if (returnPitch==0 && returnYaw==0) return;
+        // Stop pulling down if the player has already compensated with the mouse.
+        if (pitch>preShotPitch+.15f) returnPitch=0;
+        float dy=returnPitch*.40f, dx=returnYaw*.40f;
+        if (returnPitch<.055f) dy=returnPitch;
+        if (Math.abs(returnYaw)<.025f) dx=returnYaw;
+        returnPitch-=dy;
+        returnYaw-=dx;
+        if (dx!=0 || dy!=0) rotate(dx,dy);
+    }
+
+    private void shoot() {
+        boolean aim=clock<scopeUntil;
+        if (clock-lastShot>6) burst=0;
+        lastShot=clock;
+        cooldown=3;
+        flash=FIRE_POSES.length;
+        burst++; shots++; ammo--;
+        Location eye=player.getEyeLocation();
+        Vector forward=eye.getDirection();
+        Vector right=new Vector(-Math.cos(Math.toRadians(eye.getYaw())),0,-Math.sin(Math.toRadians(eye.getYaw())));
+        Vector up=right.clone().crossProduct(forward);
+        double spread=(aim?.0014:.004)+Math.min(10,burst-1)*(aim?.00022:.00065);
+        Vector dir=forward.clone().add(right.clone().multiply(rng.nextGaussian()*spread))
+                .add(up.clone().multiply(rng.nextGaussian()*spread)).normalize();
+        kick(aim,eye.getPitch());
+        Location muzzle=eye.clone().add(forward.clone().multiply(1.12))
+                .add(right.clone().multiply(aim?0:.16)).subtract(up.clone().multiply(aim?.085:.16));
+        sound("shot",.92f,.97f+rng.nextFloat()*.065f);
+        List<Player> viewers=world.getPlayers();
+        for (Player listener:viewers) {
+            if (listener.equals(player)) continue;
+            listener.playSound(eye,listener.getLocation().distanceSquared(eye)>225?"kestrel:far":"kestrel:shot",
+                    SoundCategory.PLAYERS,3.2f,1);
+        }
+        // The entire tracer projects into the optic in ADS. Keep the effects
+        // for observers, without changing hit detection or audio for the shooter.
+        if (aim) viewers=viewers.stream().filter(p->!p.equals(player)).toList();
+        for (Player viewer:viewers) {
+            viewer.spawnParticle(Particle.SMOKE,muzzle,2,.015,.02,.015,.013);
+            viewer.spawnParticle(Particle.FLAME,muzzle,1,0,0,0,.004);
+        }
+        eject(eye,forward,right,up);
+        clearImpact();
+        RayTraceResult hit=world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true);
+        if (hit==null || hit.getHitBlock()==null) return;
+        Location point=hit.getHitPosition().toLocation(world).subtract(dir.clone().multiply(.04));
+        if (aim) markImpact(eye,point);
+        boolean target=Range.isTarget(hit.getHitBlock());
+        boolean bull=Range.isBullseye(hit.getHitBlock());
+        for (Player viewer:viewers) {
+            viewer.spawnParticle(Particle.ELECTRIC_SPARK,point,target?6:2,.06,.06,.06,.12);
+            viewer.spawnParticle(Particle.CRIT,point,4,.04,.04,.04,.08);
+        }
+        if (target) {
+            hits++;
+            if (bull) criticals++;
+            soundHit(point,bull);
+            indicator=13;
+            feedback=(bull?"✦  中心":"×  命中")+"  "+Math.round(eye.distance(hit.getHitBlock().getLocation().add(.5,.5,.5)))+"m";
+        } else indicator=0;
+        if (viewers.isEmpty()) return;
+        Vector path=point.toVector().subtract(muzzle.toVector());
+        double length=path.length();
+        if (length>2) {
+            Particle.DustOptions dust=new Particle.DustOptions(Color.fromRGB(255,192,101),.55f);
+            for (int i=1;i<=12;i++) {
+                Location at=muzzle.clone().add(path.clone().multiply(.16+.056*i));
+                for (Player viewer:viewers) viewer.spawnParticle(Particle.DUST,at,1,0,0,0,0,dust);
+            }
+        }
+    }
+    // One stationary, shooter-only spot at the actual ray hit, including spread.
+    private void markImpact(Location eye,Location point) {
+        float size=(float)eye.distance(point)*.007f;
+        impact=world.spawn(point,BlockDisplay.class,d->{
+            d.setVisibleByDefault(false);
+            d.setPersistent(false);
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setBlock(Material.YELLOW_CONCRETE.createBlockData());
+            d.setBrightness(new Display.Brightness(15,15));
+            d.setTransformationMatrix(new Matrix4f().translation(-size/2,-size/2,0).scale(size,size,.002f));
+        });
+        player.showEntity(plugin,impact);
+        impactUntil=clock+6;
+    }
+
+    private void clearImpact() {
+        if (impact!=null) impact.remove();
+        impact=null;
+    }
+
+    private void soundHit(Location location, boolean bull) {
+        player.playSound(location, Sound.BLOCK_NOTE_BLOCK_HAT,SoundCategory.PLAYERS,3.6f,bull?1.8f:1.1f);
+        player.playSound(player.getLocation(),Sound.BLOCK_NOTE_BLOCK_PLING,SoundCategory.PLAYERS,bull?.20f:.10f,bull?1.55f:.88f);
+    }
+    private void eject(Location eye,Vector f,Vector right,Vector up) {
+        Location start=eye.clone().add(f.clone().multiply(.56)).add(right.clone().multiply(.22))
+                .subtract(up.clone().multiply(.13));
+        start.setYaw(0); start.setPitch(0);
+        ItemDisplay entity=world.spawn(start,ItemDisplay.class,d->{
+            d.setPersistent(false);
+            ItemStack brass=ItemStack.of(Material.GOLD_NUGGET);
+            brass.setData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL,net.kyori.adventure.key.Key.key("kestrel:brass"));
+            d.setItemStack(brass);
+            d.setTeleportDuration(1);
+            d.setInterpolationDuration(1);
+            d.setBrightness(new Display.Brightness(15,15));
+        });
+        cases.add(new Casing(entity,start,right.clone().multiply(.10+rng.nextDouble()*.05)
+                .add(new Vector(0,.075+rng.nextDouble()*.05,0)).subtract(f.clone().multiply(.035)),clock));
+    }
+    private void animateBrass() {
+        for (var it=cases.iterator();it.hasNext();) {
+            Casing c=it.next();
+            int t=clock-c.born;
+            var pos=c.start.clone().add(c.velocity.clone().multiply(t)).subtract(0,.021*t*t,0);
+            if (pos.getY()<80.04 || t>=16 || !c.entity.isValid()) {
+                c.entity.remove(); it.remove();
+                player.playSound(pos,"kestrel:brass",SoundCategory.PLAYERS,.26f,.92f+rng.nextFloat()*.17f);
+            } else {
+                c.entity.teleport(pos);
+                c.entity.setTransformationMatrix(new Matrix4f().rotateXYZ(.55f*t,.28f*t,.35f*t));
+                c.entity.setInterpolationDelay(0);
+            }
+        }
+    }
+    void close() {
+        release();
+        deck.close();
+        for (Casing c:cases) c.entity.remove();
+        cases.clear();
+    }
+}
