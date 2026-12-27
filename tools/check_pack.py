@@ -32,9 +32,11 @@ with zipfile.ZipFile(pack) as z:
             assert [i['threshold'] for i in entries]==[*range(8),*range(10,46),*range(50,96),*range(100,110)]
             assert 'flash' not in str(entries[4]['model']['on_true'])
     for name in ('arsenal','hud'):
-        font=json.loads(z.read(root+'font/'+name+'.json'))['providers'][0]
-        assert root+'textures/'+font['file'].split(':')[1] in paths
-        chars=''.join(font['chars'])
+        providers=json.loads(z.read(root+'font/'+name+'.json'))['providers']
+        for font in providers:
+            assert root+'textures/'+font['file'].split(':')[1] in paths
+        chars=''.join(row for font in providers for row in font['chars'])
+        if name=='arsenal': assert [font['height'] for font in providers]==[32,40]
         if name=='arsenal': assert list(map(ord,chars))==list(range(0xe100,0xe10c))
         else: assert set(''.join(w.name for w in WEAPONS)+'BOLTPUMPSEMIAUTORELOAD')<=set(chars)
     print('OK: six weapons, observer models, 600 poses, HUD, carousel and embedded ZIP')

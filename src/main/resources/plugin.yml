@@ -5,7 +5,8 @@ api-version: '1.21.11'
 description: A six-weapon test range for Java Edition
 commands:
   guns:
-    description: 武器選択バーの常時表示を切り替え
+    description: 画面下中央の武器選択バーを固定
+    usage: /guns [auto|screen]
   range:
     aliases: [k9]
     description: 試射場と装備の操作

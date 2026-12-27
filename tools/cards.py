@@ -76,9 +76,13 @@ def draw_cards(models,tiles,colors,resource,write):
                 if not dest: dest.extend(bytes(2*W*4))
                 x=index%2*W*4
                 dest[x:x+W*4]=bytes(k for px in row for k in px)
-    header=struct.pack('>IIBBBBB',W*2,H*6,8,6,0,0,0)
-    raster=b''.join(bytes([0])+row for row in rows)
-    png=bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(raster))+chunk(b'IEND',b'')
-    resource('textures/font/arsenal.png',png)
-    write('font/arsenal.json',dict(providers=[dict(type='bitmap',file='kestrel:font/arsenal.png',
-          height=H,ascent=H-1,chars=[''.join(row) for row in chars])]))
+    # Keep each atlas within 256px. The native action bar centres the full run.
+    header=struct.pack('>IIBBBBB',W*2,H*3,8,6,0,0,0)
+    providers=[]
+    for start,name,height in [(0,'arsenal',32),(3,'selected',40)]:
+        raster=b''.join(bytes([0])+row for row in rows[start*H:(start+3)*H])
+        png=bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(raster))+chunk(b'IEND',b'')
+        resource('textures/font/'+name+'.png',png)
+        providers.append(dict(type='bitmap',file='kestrel:font/'+name+'.png',
+            height=height,ascent=height//2+8,chars=[''.join(row) for row in chars[start:start+3]]))
+    write('font/arsenal.json',dict(providers=providers))

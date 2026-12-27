@@ -91,7 +91,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
     static void help(Player p) {
         p.sendMessage(Component.text("▰  KESTREL   /   01   ", TextColor.color(0x6ef6cf))
                 .append(Component.text("試射レーン  /  6 WEAPONS",NamedTextColor.WHITE)));
-        p.sendMessage("ホイールまたは1〜6で武器変更。/guns で選択バーを固定・解除。");
+        p.sendMessage("ホイールまたは1〜6で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
@@ -177,7 +177,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (!(src instanceof Player p)) { src.sendMessage("RANGE 01  "+ users.size()+" player(s)"); return true; }
         Shooter s=users.get(p.getUniqueId());
         if (s==null) return true;
-        if (cmd.getName().equals("guns")) { s.toggleBar(); return true; }
+        if (cmd.getName().equals("guns")) {
+            s.configureBar(args.length==0?"":args[0].toLowerCase(Locale.ROOT));
+            return true;
+        }
         switch (args.length==0 ? "" : args[0].toLowerCase(Locale.ROOT)) {
             case "reset" -> { p.teleport(Range.spawn(world)); s.reset(); p.sendMessage("試射記録をリセットしました。"); }
             case "home" -> { s.release(); p.teleport(Range.spawn(world)); }
@@ -190,7 +193,8 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return true;
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String name,String[] a) {
-        if (c.getName().equals("guns")) return List.of();
+        if (c.getName().equals("guns")) return a.length==1 ?
+                List.of("auto","screen").stream().filter(v->v.startsWith(a[0])).toList() : List.of();
         if (a.length==2 && "ui".equalsIgnoreCase(a[0]))
             return List.of("right","left","3d","foot","off","70","90").stream().filter(v->v.startsWith(a[1])).toList();
         return a.length==1 ? COMMANDS.stream().filter(v->v.startsWith(a[0])).toList() : List.of();

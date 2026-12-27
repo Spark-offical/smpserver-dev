@@ -90,8 +90,8 @@ final class Shooter {
     }
 
     void panel(String option) { deck.configure(option); }
-    void toggleBar() { bar.toggle(weapon,clock); }
-    void showBar() { bar.show(weapon,clock); }
+    void configureBar(String option) { bar.configure(option,weapon,clock); }
+    void showBar() { bar.packLoaded(weapon,clock); }
 
     private void sound(String id, float volume, float pitch) {
         player.playSound(player.getEyeLocation(),"kestrel:"+id,SoundCategory.PLAYERS,volume,pitch);

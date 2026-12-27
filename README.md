@@ -4,7 +4,7 @@ Java版 **1.21.11** 用の試射場です。クライアントMOD不要、ホス
 
 ![武器選択バーのシェーダープレビュー](Arsenal-Selector.png)
 
-**ホイール** で6丁を順に切り替えます。中央が装備中の銃、左右に前後2丁が並びます。カードは持ち替えてから約2.4秒で消えます。`/guns` で常時表示と自動非表示を切り替えられます。
+**ホイール** で6丁を順に切り替えます。画面下中央、ホットバーの上に5枚のカードが並び、中央が装備中の銃です。リソースパックの読み込み後は約8秒、持ち替え時は約3.5秒表示します。`/guns` で常時表示、`/guns auto` で自動非表示に戻ります。
 
 | キー | 種別 | 銃 | 弾数 | 試射のポイント |
 |---|---|---|---:|---|
@@ -56,6 +56,6 @@ Java版 **1.21.11** 用の試射場です。クライアントMOD不要、ホス
 - 検知用の明るさ0の光源ブロックはそのまま使い、カメラ近くの選択枠を描画時に消します。描画時にブロックの種類は分からないため、近距離の通常の選択枠にも影響します。
 - [ObserverGrip](src/main/java/jp/kestrel/ObserverGrip.java) はほかのプレイヤーに送る装備表示だけを両手持ちに変更します。本人がF5で見る姿とは異なります。単発の反動は7段階です。
 - [Weapon.java](src/main/java/jp/kestrel/Weapon.java) がゲーム内の武器設定、[shapes.py](tools/shapes.py) が形状、[model.py](tools/model.py) がポーズ、[cards.py](tools/cards.py) がモデルから生成する選択カードを定義します。並びは共通です。
-- [ArsenalBar.java](src/main/java/jp/kestrel/ArsenalBar.java) が本人専用の TextDisplay を使ってカードを送ります。画面上の配置は専用シェーダーで処理します。リソースパックを有効にしてください。
+- [ArsenalBar.java](src/main/java/jp/kestrel/ArsenalBar.java) が本人のアクションバーにカードを送ります。パックの読み込み前は銃名で表示します。`/guns screen` で専用シェーダーと本人専用の TextDisplay を使う方式も試せます。
 - ソースはGitで管理します。ワールド、実行環境、ビルド成果物は含みません。既存の Paper 本体とライブラリがある状態で `gradlew.bat build` を実行すると Python で各100ポーズとUIを生成し、プラグインに同梱します。`python tools/check_pack.py` で参照先とZIPの整合性を検査できます。
 - [一覧画像の生成](tools/lineup.py)には ModernGL、NumPy、Pillow、Windowsフォントが必要です。プレイには不要です。
