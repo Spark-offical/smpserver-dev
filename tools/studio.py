@@ -6,7 +6,11 @@ from pathlib import Path
 import moderngl as gl
 import numpy as np
 from PIL import Image
-from model import ROOT, matrix, ease
+from model import OUTPUT, matrix, ease
+import io,zipfile
+resources=zipfile.ZipFile(io.BytesIO(OUTPUT.read_bytes()))
+def asset(path):
+    return resources.read('assets/kestrel/'+path)
 
 ctx=gl.create_standalone_context()
 w,h=1600,900
@@ -75,7 +79,7 @@ void main(){
 }
 """)
 bg=ctx.vertex_array(background,[])
-texpng=Image.open(ROOT/'textures/item/metal.png')
+texpng=Image.open(io.BytesIO(asset('textures/item/metal.png')))
 tex=ctx.texture(texpng.size,3,texpng.tobytes())
 tex.filter=(gl.NEAREST,gl.NEAREST);tex.use()
 def ident(): return np.eye(4)
@@ -90,7 +94,7 @@ def uniform(name,m):
 
 @functools.cache
 def data(id):
-    return json.loads((ROOT/('models/'+id.split(':')[1]+'.json')).read_text())
+    return json.loads(asset('models/'+id.split(':')[1]+'.json'))
 
 @functools.cache
 def mesh(id):
@@ -115,14 +119,17 @@ def mesh(id):
     buf=ctx.buffer(np.array(rows,dtype='f4').tobytes())
     return ctx.vertex_array(shader,[(buf,'3f 3f 2f 1f','pos','normal','uv','emit')])
 
-selector=json.loads((ROOT/'items/k9.json').read_text())['model']
 def view(entry):
     model=entry['model']
     if model['type']=='minecraft:condition':
         i=entry['threshold']
         model=model['on_true' if i in (1,5,7) or (i>=100 and i%2) else 'on_false']
     return model['models']
-frames={f['threshold']:view(f) for f in selector['cases'][0]['model']['entries']}
+def select(weapon):
+    global frames,selector
+    selector=json.loads(asset('items/'+weapon+'.json'))['model']
+    frames={f['threshold']:view(f) for f in selector['cases'][0]['model']['entries']}
+select('akm')
 def render(frame,angle=67,roll=-8,tilt=10):
     ms.use();ms.clear()
     ctx.disable(gl.DEPTH_TEST)
@@ -130,7 +137,7 @@ def render(frame,angle=67,roll=-8,tilt=10):
     bg.render(vertices=3)
     ctx.enable(gl.DEPTH_TEST)
     if frame<0:
-        size=10.55
+        size=12.3
         P=np.diag([h/w/size,1/size,-1/150.,1.])
         M=translate([0,.95,-48])@rotate([tilt,angle,roll])
         uniform('proj',P)

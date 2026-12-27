@@ -13,8 +13,16 @@ dependencies {
 }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+def generatedPack = layout.buildDirectory.file('generated/arsenal.zip')
+tasks.register('rangeModels', Exec) {
+    inputs.files('tools/model.py','tools/shapes.py','tools/cards.py','tools/hud_font.py')
+    outputs.file(generatedPack)
+    commandLine 'python', 'tools/model.py'
+}
 tasks.register('packZip', Zip) {
+    dependsOn 'rangeModels'
     from('pack')
+    from(zipTree(generatedPack))
     archiveFileName = 'Kestrel-Pack.zip'
     destinationDirectory = layout.buildDirectory.dir('libs')
     preserveFileTimestamps = false

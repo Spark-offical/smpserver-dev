@@ -27,14 +27,14 @@ final class PanelText {
 
     private static String count(int n) { return n>999?"999+":Integer.toString(n); }
 
-    static Component draw(boolean left,int ammo,int capacity,double progress,int shots,int hits,int criticals,boolean ads) {
+    static Component draw(boolean left,Weapon weapon,int ammo,int capacity,double progress,int shots,int hits,int criticals,boolean ads) {
         PanelText p=new PanelText(left);
         boolean reload=progress>=0, low=ammo*4<=capacity;
         p.glyph(0,0,0,'#');
         p.glyph(1,0,0,'#');
         p.glyph(2,81,10,'#');
-        p.label(7,11,9,"K-9");
-        p.label(reload?8:6,36,9,reload?"RELOAD":ads?"ADS":"AUTO");
+        p.label(7,10,9,weapon.name());
+        p.label(reload?8:6,39,9,reload?"RELOAD":ads?"ADS":weapon.mode);
         int digit=low||reload?11:10;
         p.glyph(digit,11,22,(char)('0'+ammo/10));
         p.glyph(digit,33,22,(char)('0'+ammo%10));

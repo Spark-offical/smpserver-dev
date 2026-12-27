@@ -42,7 +42,7 @@ def start():
     if not (SERVER/"plugins/Kestrel.jar").is_file():
         sys.exit("Build the plugin with gradlew.bat build first.")
     STOP.unlink(missing_ok=True)
-    print("KESTREL / K-9   |   Java 1.21.11   |   127.0.0.1   |   Use Stop.cmd to save and exit.",flush=True)
+    print("KESTREL / ARSENAL   |   Java 1.21.11   |   127.0.0.1   |   Use Stop.cmd to save and exit.",flush=True)
     proc=subprocess.Popen(["java","-Xms512M","-Xmx2G","-Dkestrel.range=true","-Dfile.encoding=UTF-8",
                            "-Dterminal.jline=false","-jar","paper.jar","--nogui"],cwd=SERVER,
                           stdin=subprocess.PIPE, creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))

@@ -18,8 +18,10 @@ import org.bukkit.entity.Player;
 /** A charged crossbow selects the vanilla two-handed pose on observing clients only. */
 final class ObserverGrip extends ChannelDuplexHandler {
     private static final String NAME="kestrel_observer";
-    private static final Identifier MODEL=Identifier.parse("kestrel:k9");
-    private static final Identifier HELD=Identifier.parse("kestrel:k9_held");
+    private static final java.util.Map<Identifier,Identifier> HELD=new java.util.HashMap<>();
+    static {
+        for (Weapon w:Weapon.ALL) HELD.put(Identifier.parse(w.model.asString()),Identifier.parse(w.model.asString()+"_held"));
+    }
     private final int self;
 
     private ObserverGrip(int self) { this.self=self; }
@@ -41,10 +43,11 @@ final class ObserverGrip extends ChannelDuplexHandler {
             for (int i=0;i<slots.size();i++) {
                 var slot=slots.get(i);
                 var gun=slot.getSecond();
-                if (slot.getFirst()!=EquipmentSlot.MAINHAND || !gun.is(Items.LIGHT)
-                        || !MODEL.equals(gun.get(DataComponents.ITEM_MODEL))) continue;
+                if (slot.getFirst()!=EquipmentSlot.MAINHAND || !gun.is(Items.LIGHT)) continue;
+                Identifier model=HELD.get(gun.get(DataComponents.ITEM_MODEL));
+                if (model==null) continue;
                 var visual=new ItemStack(Items.CROSSBOW);
-                visual.set(DataComponents.ITEM_MODEL,HELD);
+                visual.set(DataComponents.ITEM_MODEL,model);
                 visual.set(DataComponents.CHARGED_PROJECTILES,ChargedProjectiles.of(new ItemStack(Items.ARROW)));
                 visual.set(DataComponents.CUSTOM_MODEL_DATA,gun.get(DataComponents.CUSTOM_MODEL_DATA));
                 var copy=new ArrayList<>(slots);

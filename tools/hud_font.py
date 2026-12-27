@@ -1,4 +1,4 @@
-"""Build the K-9 HUD bitmap font. Every glyph occupies five by seven pixels."""
+"""Build the ARSENAL HUD bitmap font. Every glyph occupies five by seven pixels."""
 import json, struct, zlib
 from pathlib import Path
 
@@ -14,12 +14,14 @@ glyphs={
     'I':'1f04040404041f','K':'11121418141211','L':'1010101010101f',
     'N':'11191513111111','O':'0e11111111110e','R':'1e11111e141211',
     'S':'0f10100e01011e','T':'1f040404040404','U':'1111111111110e',
+    'B':'1e11111e11111e','F':'1f10101e101010','G':'0f10101711110f',
+    'M':'111b1515111111','P':'1e11111e101010','W':'11111115151b11',
 }
 
 def chunk(name,data):
     return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
 
-def generate():
+def generate(resource):
     rows=bytearray()
     for y in range(7):
         rows.append(0)
@@ -29,10 +31,6 @@ def generate():
                 rows.extend((255,255,255,255 if bits & (1<<x) else 0))
     header=struct.pack('>IIBBBBB',len(glyphs)*5,7,8,6,0,0,0)
     png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b'')
-    (ROOT/'textures/font').mkdir(exist_ok=True,parents=True)
-    (ROOT/'font').mkdir(exist_ok=True,parents=True)
-    (ROOT/'textures/font/hud.png').write_bytes(png)
+    resource('textures/font/hud.png',png)
     provider=dict(type='bitmap',file='kestrel:font/hud.png',height=7,ascent=7,chars=[''.join(glyphs)])
-    (ROOT/'font/hud.json').write_text(json.dumps(dict(providers=[provider])),encoding='utf8')
-
-if __name__=='__main__': generate()
+    resource('font/hud.json',json.dumps(dict(providers=[provider])).encode())

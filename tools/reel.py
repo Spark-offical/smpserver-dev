@@ -1,5 +1,6 @@
 """Short in-engine-asset turntable and pose reel. Not a game capture."""
 from studio import *
+from model import ROOT
 import wave
 from collections import Counter
 from math import sin,pi
@@ -24,7 +25,7 @@ order=[-1]*62+[0]*9+list(range(50,96))+[0]*8
 hip=len(order)
 order+=[4,6,0]*5+[0]*10
 aim=len(order)
-order+=list(range(96,100))+[1]*12+[5,7,1]*6+[1]*9+list(range(99,95,-1))+[0]*5
+order+=[0,0,1,1]+[1]*12+[5,7,1]*6+[1]*9+[1,1,0,0]+[0]*5
 reload=len(order)
 order+=list(range(10,46))+[0]*12
 finish=len(order)
@@ -38,15 +39,15 @@ def text(s,x,y,size,color,enable='1',face='consolab'):
 mint='62f3d2'
 filters=['vflip','drawbox=x=68:y=58:w=9:h=50:c=0x61f6cd:t=fill',
     text('KESTREL',95,49,54,'ffffff',face='bahnschrift'),
-    text('K-9    /    01',359,67,28,mint),
+    text('AKM    /    01',359,67,28,mint),
     text('MODEL PREVIEW    +    JAVA 1.21.11','w-tw-72',70,21,'c1d8df'),
     'drawbox=x=0:y=799:w=1600:h=101:c=0x061016@0.84:t=fill',
     'drawbox=x=68:y=799:w=1464:h=1:c=0xa4cec6@0.5:t=fill',
-    text('24   /   AUTO','w-tw-72',828,24,'e8f5f2')]
-for a,b,name in [(0,62,'01    /    PROFILE'),(62,hip,'02    /    INSPECT'),(hip,aim,'03    /    HIP FIRE'),(aim,reload,'04    /    AIM'),(reload,finish,'05    /    RELOAD'),(finish,len(order),'KESTREL    /    K-9')]:
+    text('30   /   AUTO','w-tw-72',828,24,'e8f5f2')]
+for a,b,name in [(0,62,'01    /    PROFILE'),(62,hip,'02    /    INSPECT'),(hip,aim,'03    /    HIP FIRE'),(aim,reload,'04    /    AIM'),(reload,finish,'05    /    RELOAD'),(finish,len(order),'KESTREL    /    AKM')]:
     filters.append(text(name,68,828,24,mint,f'between(n,{2*a},{2*b-1})'))
 filters+=['format=yuv420p']
-cmd=['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-video_size',f'{w}x{h}','-framerate','40','-i','-','-i','.work/reel.wav','-vf',','.join(filters),'-c:v','libx264','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','Kestrel-K9.mp4']
+cmd=['ffmpeg','-y','-v','error','-f','rawvideo','-pix_fmt','rgb24','-video_size',f'{w}x{h}','-framerate','40','-i','-','-i','.work/reel.wav','-vf',','.join(filters),'-c:v','libx264','-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','Kestrel-AKM.mp4']
 proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
 for t,id in enumerate(order):
     if id==-1:

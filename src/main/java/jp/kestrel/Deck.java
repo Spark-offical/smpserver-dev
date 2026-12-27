@@ -35,6 +35,7 @@ final class Deck {
     private String placement="right";
     private int fov=70;
     private boolean enabled=true;
+    private Weapon current;
     private Location pivot;
     private boolean shown;
     private TextDisplay mode, rounds, limit, accuracy, count, bull;
@@ -61,7 +62,7 @@ final class Deck {
             if (!placement.equals("left")) placement="3d";
             enabled=true;
         } else {
-            owner.sendMessage("/k9 ui  right・left・3d・foot・off  または立体表示の視野角 30～110");
+            owner.sendMessage("/range ui  right・left・3d・foot・off  または立体表示の視野角 30～110");
             return;
         }
         close();
@@ -70,7 +71,8 @@ final class Deck {
         owner.sendMessage("成績パネル  "+(!enabled ? "OFF" : label+(screen==null?"":fixed?"  /  自動調整":"  /  3D  視野角 "+fov)));
     }
 
-    void tick(int ammo, int capacity, double reloadProgress, int shots, int hits, int criticals, boolean aiming) {
+    void tick(Weapon weapon,int ammo, int capacity, double reloadProgress, int shots, int hits, int criticals, boolean aiming) {
+        if (current!=weapon) { previousCapacity=-1; current=weapon; }
         if (!enabled) return;
         if (!owner.isOnline()) {
             close();
@@ -97,7 +99,7 @@ final class Deck {
             }
             if (!shown || ammo!=previousAmmo || capacity!=previousCapacity || reloadProgress!=previousProgress
                     || shots!=previousShots || hits!=previousHits || criticals!=previousCriticals || aiming!=previousAim) {
-                overlay.text(PanelText.draw(placement.equals("left"),ammo,capacity,reloadProgress,shots,hits,criticals,aiming));
+                overlay.text(PanelText.draw(placement.equals("left"),weapon,ammo,capacity,reloadProgress,shots,hits,criticals,aiming));
                 previousAmmo=ammo; previousCapacity=capacity; previousProgress=reloadProgress;
                 previousShots=shots; previousHits=hits; previousCriticals=criticals; previousAim=aiming;
             }
@@ -199,7 +201,7 @@ final class Deck {
         double ratio = reloading ? progress : (double) ammo / Math.max(1, capacity);
         int ink = reloading ? AMBER : ammo == 0 ? RED : low ? AMBER : TEAL;
         String status = reloading ? "RELOAD " + Math.round(100 * ratio) + "%"
-                : ammo == 0 ? "EMPTY" : "K-9   /   AUTO";
+                : ammo == 0 ? "EMPTY" : current+" / "+current.mode;
         write(mode, status, ink);
         write(rounds, ammo < 10 ? "0" + ammo : Integer.toString(ammo), low || reloading ? ink : WHITE);
         write(limit, "/" + capacity, MUTED);

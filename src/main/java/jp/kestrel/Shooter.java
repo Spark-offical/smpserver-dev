@@ -20,7 +20,10 @@ import org.bukkit.util.Vector;
 import org.joml.Matrix4f;
 
 final class Shooter {
-    private static final int SIZE=24, RELOAD=36, INSPECT=46;
+    private static final int INSPECT=46;
+    private Weapon weapon=Weapon.AKM;
+    private final int[] magazines=new int[Weapon.ALL.length], readyAt=new int[Weapon.ALL.length];
+    private final ArsenalBar bar;
     private static final int[] FIRE_POSES={4,6,100,102,104,106,108};
     private static final int MINT=0x64f4d5, AMBER=0xffb85a, WHITE=0xeaf0f4, DIM=0x90acb7;
     private final Player player;
@@ -31,7 +34,7 @@ final class Shooter {
     private final Deck deck;
     private final List<Casing> cases=new ArrayList<>();
     private final Random rng=ThreadLocalRandom.current();
-    private int ammo=SIZE, shots, hits, criticals, burst, cooldown, indicator, flash, clock;
+    private int ammo, shots, hits, criticals, burst, cooldown, indicator, flash, clock;
     private int reload=-1, inspect=-1, pose=-1, scopeUntil, lastShot=-100;
     private int ignoreSwingUntil;
     private boolean zoomed;
@@ -46,6 +49,7 @@ final class Shooter {
         this.player=player;
         this.world=world;
         deck=new Deck(plugin,player);
+        bar=new ArsenalBar(plugin,player);
         input=new MiningInput(player);
     }
 
@@ -55,26 +59,39 @@ final class Shooter {
         stopScope();
         shots=hits=criticals=burst=cooldown=indicator=flash=0;
         reload=inspect=-1;
-        ammo=SIZE;
-        pose=0;
         var inv=player.getInventory();
-        inv.setHeldItemSlot(0);
-        if (!Kit.isGun(inv.getItem(0)) && inv.getItem(0)!=null && !inv.getItem(0).isEmpty()) {
-            int free=inv.firstEmpty();
-            if (free<0) { player.sendMessage("装備用に1枠空けてください。"); return; }
-            inv.setItem(free,inv.getItem(0));
+        var storage=inv.getStorageContents();
+        List<ItemStack> keep=new ArrayList<>();
+        for (int i=0;i<storage.length;i++) {
+            ItemStack item=storage[i];
+            if (Kit.isGun(item)) storage[i]=null;
+            else if (i<Weapon.ALL.length && item!=null && !item.isEmpty()) keep.add(item);
         }
-        inv.setItem(0,Kit.gun());
+        for (int i=Weapon.ALL.length;i<storage.length && !keep.isEmpty();i++)
+            if (storage[i]==null || storage[i].isEmpty()) storage[i]=keep.removeFirst();
+        if (!keep.isEmpty()) { player.sendMessage("装備用にあと"+keep.size()+"枠空けてください。"); return; }
+        for (Weapon w:Weapon.ALL) {
+            magazines[w.ordinal()]=w.capacity;
+            storage[w.ordinal()]=Kit.gun(w);
+        }
+        Arrays.fill(readyAt,0);
+        inv.setStorageContents(storage);
+        inv.setHeldItemSlot(weapon.ordinal());
+        ammo=weapon.capacity;
+        pose=0;
+        bar.show(weapon,clock);
         for (Casing c:cases) c.entity.remove();
         cases.clear();
     }
 
     String stats() {
-        return "K-9   残弾 "+ammo+"/"+SIZE+"   命中 "+hits+"/"+shots+"   中心 "+criticals
+        return weapon+"   残弾 "+ammo+"/"+weapon.capacity+"   命中 "+hits+"/"+shots+"   中心 "+criticals
                 +"   命中率 "+(shots>0?Math.round(100.0*hits/shots)+"%":"—");
     }
 
     void panel(String option) { deck.configure(option); }
+    void toggleBar() { bar.toggle(weapon,clock); }
+    void showBar() { bar.show(weapon,clock); }
 
     private void sound(String id, float volume, float pitch) {
         player.playSound(player.getEyeLocation(),"kestrel:"+id,SoundCategory.PLAYERS,volume,pitch);
@@ -102,7 +119,7 @@ final class Shooter {
         var speed=player.getAttribute(Attribute.MOVEMENT_SPEED);
         if (speed==null) return;
         speed.removeModifier(SCOPE);
-        if (enabled) speed.addTransientModifier(new AttributeModifier(SCOPE,-.48,AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+        if (enabled) speed.addTransientModifier(new AttributeModifier(SCOPE,-weapon.zoom,AttributeModifier.Operation.MULTIPLY_SCALAR_1));
         zoomed=enabled;
     }
 
@@ -112,13 +129,13 @@ final class Shooter {
     }
 
     void beginMining(Block b) {
-        if (reload<0 && input.start(b,clock)) trigger();
+        if (reload<0 && input.start(b,clock,weapon.capacity*weapon.delay+1)) trigger();
     }
 
     void endMining(Block b) { input.abort(b); }
 
     void swing() {
-        if (clock>=ignoreSwingUntil && inspect<0) trigger();
+        if (clock>=ignoreSwingUntil && inspect<0 && (weapon.auto() || !input.pressed(clock))) trigger();
     }
 
     // Vanilla also sends a main-hand swing after dropping an item. Disarm the
@@ -131,9 +148,21 @@ final class Shooter {
         sound("out",.25f,1.35f);
     }
 
-    void switchSlot() {
+    void switchSlot(Weapon next) {
+        if (weapon==next) { showBar(); return; }
+        magazines[weapon.ordinal()]=ammo;
+        readyAt[weapon.ordinal()]=clock+cooldown;
+        pose(0);
         release();
-        reload=inspect=pose=-1;
+        weapon=next;
+        ammo=magazines[next.ordinal()];
+        cooldown=Math.max(0,readyAt[next.ordinal()]-clock);
+        lastShot=-100;
+        reload=inspect=-1;
+        pose=indicator=0;
+        ignoreSwingUntil=clock+1;
+        bar.show(weapon,clock);
+        sound("in",.28f,1.45f);
     }
 
     void release() {
@@ -152,7 +181,7 @@ final class Shooter {
     }
 
     void reload() {
-        if (!held() || reload>=0 || ammo>=SIZE) return;
+        if (!held() || reload>=0 || ammo>=weapon.capacity) return;
         release();
         player.clearActiveItem();
         inspect=-1;
@@ -167,6 +196,7 @@ final class Shooter {
 
     void tick() {
         clock++;
+        bar.tick(clock);
         if (impact!=null && clock>=impactUntil) clearImpact();
         if (cooldown>0) cooldown--;
         if (indicator>0) indicator--;
@@ -189,7 +219,7 @@ final class Shooter {
         // Vanilla may stop repeating use packets during a block attack. Preserve
         // an existing scoped burst until ABORT, but never turn hip fire into ADS.
         if (input.pressed(clock) && scopeUntil>=clock && ammo>0) scopeUntil=clock+5;
-        if (input.pressed(clock) && ammo>0 && cooldown==0) shoot();
+        if (weapon.auto() && input.pressed(clock) && ammo>0 && cooldown==0) shoot();
         boolean aim=equipped && clock<scopeUntil && reload<0 && inspect<0;
         zoom(aim);
         if (!equipped) {
@@ -197,21 +227,21 @@ final class Shooter {
             scopeUntil=0;
             burst=0;
         } else if (reload>=0) {
-            pose(10+reload);
-            switch (reload) {
-                case 5 -> sound("out",.85f,1);
-                case 21 -> sound("in",.88f,1);
-                case 28 -> sound("bolt",.8f,1);
-            }
-            if (++reload==RELOAD) {
+            pose(10+reload*36/weapon.reload);
+            if (reload==weapon.reload*5/36) sound("out",.85f,weapon.tone);
+            if (reload==weapon.reload*21/36) sound("in",.88f,weapon.tone);
+            if (reload==weapon.reload*28/36) sound("bolt",.8f,weapon.tone);
+            if (++reload==weapon.reload) {
                 reload=-1;
-                ammo=SIZE;
+                ammo=weapon.capacity;
                 pose(0);
             }
         } else if (inspect>=0) {
             pose(50+inspect);
             if (++inspect==INSPECT) inspect=-1;
         } else {
+            if ((weapon==Weapon.M870 || weapon==Weapon.AWP) && clock-lastShot==8)
+                sound("bolt",.7f,weapon==Weapon.M870?.85f:1.12f);
             int frame=aim ? 1 : ammo==0 ? 3 : player.isSprinting() ? 2 : 0;
             if (flash>0) {
                 frame=FIRE_POSES[FIRE_POSES.length-flash]+(aim?1:0);
@@ -220,17 +250,18 @@ final class Shooter {
         }
         // A press can arrive between ticks. Retire the flash only after its first visible pose.
         if (flash>0) flash--;
-        deck.tick(ammo,SIZE,reload<0?-1:reload/(double)RELOAD,shots,hits,criticals,aim);
-        if (clock%5==0 || flash==FIRE_POSES.length-1 || indicator==1 || reload>=0) hud(equipped,aim);
+        deck.tick(weapon,ammo,weapon.capacity,reload<0?-1:reload/(double)weapon.reload,shots,hits,criticals,aim);
+        if (!bar.visible() && (clock%5==0 || flash==FIRE_POSES.length-1 || indicator==1 || reload>=0)) hud(equipped,aim);
     }
 
     private static Component ink(String s,int color) { return Component.text(s,TextColor.color(color)); }
     private void hud(boolean held,boolean aim) {
-        if (!held) { player.sendActionBar(ink("1    K-9 を装備      /      試射レーン 01",MINT)); return; }
-        String state=reload>=0 ? "装填  "+"▰".repeat(reload/4)+"▱".repeat(9-reload/4)
-                : ammo==0 ? "F  再装填" : inspect>=0 ? "KESTREL   /   01" : aim ? "ADS" : "AUTO";
-        Component line=ink("K-9   ",DIM).append(ink((ammo<10?"0":"")+ammo,ammo>6?WHITE:AMBER))
-                .append(ink(" / 24    ",DIM)).append(ink(state,ammo==0||reload>=0?AMBER:MINT));
+        if (!held) { player.sendActionBar(ink("1–6    武器を装備      /      試射レーン 01",MINT)); return; }
+        int progress=Math.max(0,reload*9/weapon.reload);
+        String state=reload>=0 ? "装填  "+"▰".repeat(progress)+"▱".repeat(9-progress)
+                : ammo==0 ? "F  再装填" : inspect>=0 ? "INSPECT" : aim ? "ADS" : weapon.mode;
+        Component line=ink(weapon.category+"   "+weapon+"   ",DIM).append(ink((ammo<10?"0":"")+ammo,ammo*4>weapon.capacity?WHITE:AMBER))
+                .append(ink(" / "+weapon.capacity+"    ",DIM)).append(ink(state,ammo==0||reload>=0?AMBER:MINT));
         if (indicator>0 && reload<0) line=line.append(ink("     "+feedback,feedback.startsWith("✦")?AMBER:WHITE));
         player.sendActionBar(line);
     }
@@ -243,7 +274,7 @@ final class Shooter {
 
     private void kick(boolean aim,float pitch) {
         float ramp=Math.min(1f,(burst-1)/7f);
-        float scale=(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
+        float scale=weapon.recoil*(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
         float lift=Math.min(Math.max(0,pitch+90),scale*(1.08f+.42f*ramp));
         float drift=scale*(float)(.22*Math.sin((burst-1)*.82)+rng.nextDouble(-.09,.09));
         rotate(drift,-lift);
@@ -269,25 +300,25 @@ final class Shooter {
         boolean aim=clock<scopeUntil;
         if (clock-lastShot>6) burst=0;
         lastShot=clock;
-        cooldown=3;
+        cooldown=weapon.delay;
         flash=FIRE_POSES.length;
         burst++; shots++; ammo--;
         Location eye=player.getEyeLocation();
         Vector forward=eye.getDirection();
         Vector right=new Vector(-Math.cos(Math.toRadians(eye.getYaw())),0,-Math.sin(Math.toRadians(eye.getYaw())));
         Vector up=right.clone().crossProduct(forward);
-        double spread=(aim?.0014:.004)+Math.min(10,burst-1)*(aim?.00022:.00065);
-        Vector dir=forward.clone().add(right.clone().multiply(rng.nextGaussian()*spread))
-                .add(up.clone().multiply(rng.nextGaussian()*spread)).normalize();
+        double spread=(aim?weapon.aimed:weapon.hip)+Math.min(10,burst-1)*(aim?.00022:.00065);
         kick(aim,eye.getPitch());
         Location muzzle=eye.clone().add(forward.clone().multiply(1.12))
                 .add(right.clone().multiply(aim?0:.16)).subtract(up.clone().multiply(aim?.085:.16));
-        sound("shot",.92f,.97f+rng.nextFloat()*.065f);
+        float tone=weapon.tone*(.98f+rng.nextFloat()*.04f);
+        sound("shot",.92f,tone);
+        if (weapon==Weapon.M870 || weapon==Weapon.AWP) sound("far",.5f,tone*1.12f);
         List<Player> viewers=world.getPlayers();
         for (Player listener:viewers) {
             if (listener.equals(player)) continue;
             listener.playSound(eye,listener.getLocation().distanceSquared(eye)>225?"kestrel:far":"kestrel:shot",
-                    SoundCategory.PLAYERS,3.2f,1);
+                    SoundCategory.PLAYERS,3.2f,tone);
         }
         // The entire tracer projects into the optic in ADS. Keep the effects
         // for observers, without changing hit detection or audio for the shooter.
@@ -298,12 +329,24 @@ final class Shooter {
         }
         eject(eye,forward,right,up);
         clearImpact();
-        RayTraceResult hit=world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true);
-        if (hit==null || hit.getHitBlock()==null) return;
-        Location point=hit.getHitPosition().toLocation(world).subtract(dir.clone().multiply(.04));
+        int pellets=weapon==Weapon.M870?9:1, onTarget=0;
+        Location point=null;
+        boolean target=false, bull=false;
+        for (int i=0;i<pellets;i++) {
+            Vector dir=forward.clone().add(right.clone().multiply(rng.nextGaussian()*spread))
+                    .add(up.clone().multiply(rng.nextGaussian()*spread)).normalize();
+            RayTraceResult hit=world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true);
+            if (hit==null || hit.getHitBlock()==null) continue;
+            Location at=hit.getHitPosition().toLocation(world).subtract(dir.multiply(.04));
+            boolean landed=Range.isTarget(hit.getHitBlock()), center=Range.isBullseye(hit.getHitBlock());
+            if (landed) onTarget++;
+            if (point==null || landed&&!target || center&&!bull) point=at;
+            target|=landed;
+            bull|=center;
+            if (pellets>1) for (Player viewer:viewers) viewer.spawnParticle(Particle.CRIT,at,1,0,0,0,0);
+        }
+        if (point==null) return;
         if (aim) markImpact(eye,point);
-        boolean target=Range.isTarget(hit.getHitBlock());
-        boolean bull=Range.isBullseye(hit.getHitBlock());
         for (Player viewer:viewers) {
             viewer.spawnParticle(Particle.ELECTRIC_SPARK,point,target?6:2,.06,.06,.06,.12);
             viewer.spawnParticle(Particle.CRIT,point,4,.04,.04,.04,.08);
@@ -313,7 +356,7 @@ final class Shooter {
             if (bull) criticals++;
             soundHit(point,bull);
             indicator=13;
-            feedback=(bull?"✦  中心":"×  命中")+"  "+Math.round(eye.distance(hit.getHitBlock().getLocation().add(.5,.5,.5)))+"m";
+            feedback=(bull?"✦  中心":"×  命中")+(pellets>1?"  "+onTarget+"/"+pellets:"")+"  "+Math.round(eye.distance(point))+"m";
         } else indicator=0;
         if (viewers.isEmpty()) return;
         Vector path=point.toVector().subtract(muzzle.toVector());
@@ -383,6 +426,7 @@ final class Shooter {
     }
     void close() {
         release();
+        bar.close();
         deck.close();
         for (Casing c:cases) c.entity.remove();
         cases.clear();

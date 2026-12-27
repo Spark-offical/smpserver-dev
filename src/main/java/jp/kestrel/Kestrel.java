@@ -53,7 +53,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
             for (Shooter s : users.values()) s.tick();
             if (Bukkit.getCurrentTick() % 1000 == 0) world.setTime(4500);
         },1,1);
-        getLogger().info("KESTREL K-9 / RANGE 01 ready");
+        getLogger().info("KESTREL / RANGE 01 ready");
     }
 
     @Override public void onDisable() {
@@ -90,9 +90,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
 
     static void help(Player p) {
         p.sendMessage(Component.text("▰  KESTREL   /   01   ", TextColor.color(0x6ef6cf))
-                .append(Component.text("K-9  試射レーン",NamedTextColor.WHITE)));
-        p.sendMessage("左クリック  射撃・長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
-        p.sendMessage("成績パネルはウィンドウに自動調整。/k9 ui で表示切替、/k9 ui left で左上、/k9 ui 3d で立体表示。");
+                .append(Component.text("試射レーン  /  6 WEAPONS",NamedTextColor.WHITE)));
+        p.sendMessage("ホイールまたは1〜6で武器変更。/guns で選択バーを固定・解除。");
+        p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
+        p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
 
     @EventHandler public void join(PlayerJoinEvent e) { start(e.getPlayer()); }
@@ -103,12 +104,16 @@ public final class Kestrel extends JavaPlugin implements Listener {
     @EventHandler public void loaded(PlayerResourcePackStatusEvent e) {
         if (!LocalPack.PACK_ID.equals(e.getID())) return;
         Player p = e.getPlayer();
-        getLogger().info("K-9 pack / " + p.getName() + " / " + e.getStatus());
+        getLogger().info("Range pack / " + p.getName() + " / " + e.getStatus());
         switch (e.getStatus()) {
-            case SUCCESSFULLY_LOADED -> { p.sendMessage(Component.text("●  K-9   装備完了",NamedTextColor.AQUA)); help(p); }
+            case SUCCESSFULLY_LOADED -> {
+                p.sendMessage(Component.text("●  装備完了",NamedTextColor.AQUA));
+                Shooter shooter=users.get(p.getUniqueId());
+                if (shooter!=null) shooter.showBar();
+            }
             case DECLINED -> p.sendMessage(Component.text("サーバーリソースパックを「有効」にして入り直してください。",NamedTextColor.GOLD));
             case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD ->
-                p.sendMessage(Component.text("専用リソパを読み込めませんでした。/k9 pack で再取得できます。",NamedTextColor.GOLD));
+                p.sendMessage(Component.text("専用リソパを読み込めませんでした。/range pack で再取得できます。",NamedTextColor.GOLD));
             default -> {}
         }
     }
@@ -128,9 +133,18 @@ public final class Kestrel extends JavaPlugin implements Listener {
         Shooter s=users.get(e.getPlayer().getUniqueId());
         if (s!=null) s.endMining(e.getBlock());
     }
-    @EventHandler(priority=EventPriority.MONITOR, ignoreCancelled=true) public void slot(PlayerItemHeldEvent e) {
+    @EventHandler(ignoreCancelled=true) public void slot(PlayerItemHeldEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null) s.switchSlot();
+        if (s==null) return;
+        int slot=e.getNewSlot();
+        // Vanilla scroll wraps over nine slots. Fold the unused part back into our six.
+        if (slot>=Weapon.ALL.length) {
+            e.setCancelled(true);
+            int step=Math.floorMod(slot-e.getPreviousSlot()+4,9)-4;
+            int dest=Weapon.at(e.getPreviousSlot()+step).ordinal();
+            s.switchSlot(Weapon.at(dest));
+            e.getPlayer().getInventory().setHeldItemSlot(dest);
+        } else s.switchSlot(Weapon.at(slot));
     }
     // Swings also cover quick taps or crossing the edge of the input volume.
     @EventHandler public void swing(PlayerArmSwingEvent e) {
@@ -153,15 +167,17 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
     @EventHandler public void click(InventoryClickEvent e) {
         if (Kit.isGun(e.getCurrentItem()) || Kit.isGun(e.getCursor()) ||
-            e.getHotbarButton()==0 && users.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+            e.getHotbarButton()>=0 && e.getHotbarButton()<Weapon.ALL.length &&
+            users.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
     }
     @EventHandler public void drag(InventoryDragEvent e) {
         if (Kit.isGun(e.getOldCursor())) e.setCancelled(true);
     }
     @Override public boolean onCommand(CommandSender src, Command cmd, String label, String[] args) {
-        if (!(src instanceof Player p)) { src.sendMessage("K-9 / RANGE 01  "+ users.size()+" player(s)"); return true; }
+        if (!(src instanceof Player p)) { src.sendMessage("RANGE 01  "+ users.size()+" player(s)"); return true; }
         Shooter s=users.get(p.getUniqueId());
         if (s==null) return true;
+        if (cmd.getName().equals("guns")) { s.toggleBar(); return true; }
         switch (args.length==0 ? "" : args[0].toLowerCase(Locale.ROOT)) {
             case "reset" -> { p.teleport(Range.spawn(world)); s.reset(); p.sendMessage("試射記録をリセットしました。"); }
             case "home" -> { s.release(); p.teleport(Range.spawn(world)); }
@@ -174,6 +190,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return true;
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String name,String[] a) {
+        if (c.getName().equals("guns")) return List.of();
         if (a.length==2 && "ui".equalsIgnoreCase(a[0]))
             return List.of("right","left","3d","foot","off","70","90").stream().filter(v->v.startsWith(a[1])).toList();
         return a.length==1 ? COMMANDS.stream().filter(v->v.startsWith(a[0])).toList() : List.of();

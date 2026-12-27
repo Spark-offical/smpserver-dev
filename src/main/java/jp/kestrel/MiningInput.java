@@ -59,11 +59,11 @@ final class MiningInput {
         if (b.getBlockData().equals(sensor)) b.setType(Material.AIR,false);
     }
 
-    boolean start(Block b,int tick) {
+    boolean start(Block b,int tick,int maxTicks) {
         if (!placed.contains(b)) return false;
         target=b;
         // A held trigger cannot outlast a magazine even if an abort never arrives.
-        until=tick+73;
+        until=tick+maxTicks;
         return true;
     }
 

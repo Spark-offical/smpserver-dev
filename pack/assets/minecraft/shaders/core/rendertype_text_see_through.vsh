@@ -13,6 +13,19 @@ out vec2 texCoord0;
 void main() {
     texCoord0 = UV0;
     ivec3 tag = ivec3(round(255.0 * Color.rgb));
+    int corner = gl_VertexID & 3;
+    vec2 uv = vec2(corner >= 2 ? 1.0 : 0.0, (corner == 1 || corner == 2) ? 1.0 : 0.0);
+    float aspect = abs(ProjMat[1][1] / ProjMat[0][0]);
+    if (tag.r==201 && tag.b==241 && tag.g<5 && abs(ProjMat[3][3])<0.9) {
+        int index = tag.g-2;
+        float unit = min(2.0 / 740.0, 2.0 * aspect / 850.0);
+        float center = float(index)*118.0 + sign(float(index))*17.0;
+        vec2 extent = vec2(112.0,72.0) * (index==0 ? 1.27 : 1.0);
+        vec2 card = (uv - 0.5) * extent + vec2(center,0);
+        gl_Position = vec4(vec2(0,-0.52) + card*vec2(unit/aspect,-unit),-0.98,1);
+        vertexColor = vec4(1,1,1,abs(index)==2 ? 0.86 : 1.0);
+        return;
+    }
     int style = tag.r - 221;
     int row = tag.b & 127;
     if (style < 0 || style > 11 || tag.g > 184 || row > 68 || Color.a < 0.94 || abs(ProjMat[3][3]) > 0.9) {
@@ -20,8 +33,6 @@ void main() {
         gl_Position = ProjMat * (ModelViewMat * vec4(Position, 1.0));
         return;
     }
-    int corner = gl_VertexID & 3;
-    vec2 uv = vec2(corner >= 2 ? 1.0 : 0.0, (corner == 1 || corner == 2) ? 1.0 : 0.0);
     vec4 mint = vec4(.31,.96,.82,1);
     vec4 ice = vec4(.93,.98,1,1);
     vec4 amber = vec4(1,.72,.31,1);
@@ -41,7 +52,6 @@ void main() {
         size *= 3.5;
         vertexColor = style == 10 ? ice : amber;
     }
-    float aspect = abs(ProjMat[1][1] / ProjMat[0][0]);
     float stepY = min(2.0 / 480.0, 2.0 * aspect / 660.0);
     vec2 point = vec2(float(tag.g),float(row)) + uv * size;
     bool left = tag.b >= 128;
