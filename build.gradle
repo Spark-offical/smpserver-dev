@@ -21,6 +21,7 @@ tasks.register('rangeModels', Exec) {
 }
 tasks.register('packZip', Zip) {
     dependsOn 'rangeModels'
+    from('LICENSE.md')
     from('pack')
     from(zipTree(generatedPack))
     archiveFileName = 'Kestrel-Pack.zip'
@@ -31,6 +32,7 @@ tasks.register('packZip', Zip) {
 tasks.named('jar') {
     dependsOn 'packZip'
     archiveFileName = 'Kestrel.jar'
+    from('LICENSE.md')
     from(tasks.named('packZip'))
     manifest { attributes 'paperweight-mappings-namespace': 'mojang' }
 }

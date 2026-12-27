@@ -5,10 +5,13 @@ from shapes import WEAPONS
 
 out=Path(__file__).resolve().parents[1]/'build/libs'
 pack=out/'Kestrel-Pack.zip'
+license_text=(Path(__file__).resolve().parents[1]/'LICENSE.md').read_bytes()
 root='assets/kestrel/'
 with zipfile.ZipFile(out/'Kestrel.jar') as jar:
+    assert jar.read('LICENSE.md')==license_text
     assert jar.read(pack.name)==pack.read_bytes()
 with zipfile.ZipFile(pack) as z:
+    assert z.read('LICENSE.md')==license_text
     paths=set(z.namelist())
     assert len(paths)==len(z.namelist()) and z.testzip() is None
     assert not any('/k9' in name for name in paths)
