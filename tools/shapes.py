@@ -11,15 +11,17 @@ class Style(NamedTuple):
     scale:float
     external:float
     kick:float
+    slots:tuple
 
-WEAPONS=[
-    Style('AKM','AR',18,16,3.5,.83,.66,1.05),
-    Style('MP5','SMG',13,14,3.4,.9,.68,.65),
-    Style('M870','SG',19,16,2.95,.81,.68,1.3),
-    Style('AWP','SR',20,17,4.0,.77,.68,1.2),
-    Style('M249','LMG',18,16,4.25,.78,.7,1.12),
-    Style('G17','HG',5.4,6.4,2.25,.82,.58,1.45),
+_STYLES=[
+    Style('AKM','AR',18,16,3.5,.83,.66,1.05,('grip','laser','mag')),
+    Style('MP5','SMG',13,14,3.4,.9,.68,.65,('grip','laser','mag')),
+    Style('M870','SG',19,16,2.95,.81,.68,1.3,('laser',)),
+    Style('AWP','SR',20,17,4.0,.77,.68,1.2,('mag',)),
+    Style('M249','LMG',18,16,4.25,.78,.7,1.12,('grip','laser','mag')),
+    Style('G17','HG',5.4,6.4,2.25,.82,.58,1.45,('laser','mag')),
 ]
+MODELS={s.name.lower():s for s in _STYLES}
 
 def design(p,b,tube):
     n=p.name

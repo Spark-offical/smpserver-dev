@@ -1,0 +1,20 @@
+{
+  "name": "M249",
+  "order": 5,
+  "model": "m249",
+  "category": "LMG",
+  "mode": "AUTO",
+  "capacity": 80,
+  "delayTicks": 2,
+  "reloadTicks": 72,
+  "damage": 17,
+  "pellets": 1,
+  "recoil": 1.26,
+  "hipSpread": 0.009,
+  "aimSpread": 0.003,
+  "zoom": 0.45,
+  "scope": false,
+  "tone": 0.77,
+  "starter": false,
+  "weight": 10
+}

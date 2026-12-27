@@ -46,13 +46,21 @@ final class Kit {
                 .addModifier(Attribute.ATTACK_SPEED,new AttributeModifier(new NamespacedKey("kestrel","steady"),
                         36,AttributeModifier.Operation.ADD_NUMBER),EquipmentSlotGroup.MAINHAND).build());
         result.setData(DataComponentTypes.ITEM_MODEL, weapon.model);
-        result.setData(DataComponentTypes.ITEM_NAME, Component.text(weapon.category+"    /    "+weapon.name(),
+        result.setData(DataComponentTypes.ITEM_NAME, Component.text(weapon.category+"    /    "+weapon,
             TextColor.color(0x64ead4)).decoration(TextDecoration.ITALIC, false));
         // Keep the item passive. A continuous vanilla use action suppresses left clicks.
         result.setData(DataComponentTypes.SWING_ANIMATION,
             SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).duration(1).build());
         setPose(result, weapon, 0, packReady);
         return result;
+    }
+
+    // During a range reset, also clear retired IDs from an older catalog.
+    static boolean isRangeItem(ItemStack stack) {
+        if (isGun(stack)) return true;
+        if (stack==null || stack.getType()!=Material.LIGHT) return false;
+        Key key=stack.getData(DataComponentTypes.ITEM_MODEL);
+        return key!=null && key.namespace().equals("kestrel") && stack.hasData(DataComponentTypes.CUSTOM_MODEL_DATA);
     }
 
     static boolean isGun(ItemStack stack) {
@@ -85,7 +93,7 @@ final class Kit {
             return;
         }
         boolean ads=pose==1 || (pose>=4 && (pose&1)==1);
-        String sight=ads ? (weapon==Weapon.AWP?"scope":"ads") : weapon.model.value();
+        String sight=ads ? (weapon.spec.scope()?"scope":"ads") : weapon.model.value();
         Key overlay=Key.key("kestrel","reticle/"+sight);
         var previous=item.getData(DataComponentTypes.EQUIPPABLE);
         if (previous!=null && overlay.equals(previous.cameraOverlay())) return;
@@ -98,7 +106,7 @@ final class Kit {
         return center.getWorld().spawn(center, ItemDisplay.class, d -> {
             d.setPersistent(false);
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            d.setItemStack(gun(Weapon.AKM,false));
+            d.setItemStack(gun(Weapon.at(0),false));
             d.setBrightness(new Display.Brightness(15, 15));
             d.setTransformationMatrix(new Matrix4f().scale(1.28f));
         });

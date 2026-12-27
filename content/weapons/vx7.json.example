@@ -1,0 +1,20 @@
+{
+  "name": "VX-7",
+  "order": 7,
+  "model": "akm",
+  "category": "AR",
+  "mode": "SEMI",
+  "capacity": 24,
+  "delayTicks": 5,
+  "reloadTicks": 40,
+  "damage": 26,
+  "pellets": 1,
+  "recoil": 1.14,
+  "hipSpread": 0.005,
+  "aimSpread": 0.0014,
+  "zoom": 0.48,
+  "scope": false,
+  "tone": 0.87,
+  "starter": false,
+  "weight": 4
+}

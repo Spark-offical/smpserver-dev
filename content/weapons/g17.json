@@ -1,0 +1,20 @@
+{
+  "name": "G17",
+  "order": 6,
+  "model": "g17",
+  "category": "HG",
+  "mode": "SEMI",
+  "capacity": 17,
+  "delayTicks": 4,
+  "reloadTicks": 26,
+  "damage": 19,
+  "pellets": 1,
+  "recoil": 0.78,
+  "hipSpread": 0.003,
+  "aimSpread": 0.0019,
+  "zoom": 0.27,
+  "scope": false,
+  "tone": 1.45,
+  "starter": true,
+  "weight": 0
+}

@@ -21,7 +21,7 @@ import org.joml.Matrix4f;
 
 final class Shooter {
     private static final int INSPECT=46;
-    private Weapon weapon=Weapon.AKM;
+    private Weapon weapon=Weapon.at(0);
     private final int[] magazines=new int[Weapon.ALL.length], readyAt=new int[Weapon.ALL.length];
     private final ArsenalBar bar;
     private static final int[] FIRE_POSES={4,6,100,102,104,106,108};
@@ -84,9 +84,9 @@ final class Shooter {
         previousWeapon=weapon;
         priorShots=shots; priorHits=hits; priorCrits=criticals;
         kit=loadout;
-        weapon=Weapon.G17;
+        weapon=Weapon.STARTER;
         reset();
-        for (Weapon w:Weapon.ALL) if (w!=weapon) player.getInventory().setItem(w.ordinal(),null);
+        for (Weapon w:Weapon.ALL) if (w!=weapon) player.getInventory().setItem(w.slot,null);
         deck.close();
         bar.close();
         lastShot=-100;
@@ -102,8 +102,8 @@ final class Shooter {
     }
 
     void give(Weapon w) {
-        player.getInventory().setItem(w.ordinal(),Kit.gun(w,packReady));
-        magazines[w.ordinal()]=w.capacity;
+        player.getInventory().setItem(w.slot,Kit.gun(w,packReady));
+        magazines[w.slot]=w.capacity;
     }
 
     int battleSlot(int from,int slot) {
@@ -112,7 +112,7 @@ final class Shooter {
         int step=Integer.signum(Math.floorMod(slot-from+4,9)-4);
         for(int i=1;i<=Weapon.ALL.length;i++) {
             Weapon next=Weapon.at(from+i*step);
-            if (kit.weapons.contains(next)) return next.ordinal();
+            if (kit.weapons.contains(next)) return next.slot;
         }
         return from;
     }
@@ -135,7 +135,7 @@ final class Shooter {
         pose(Kit.WORKBENCH);
         workbench=new Workbench(player,weapon,inventory(),benchFov);
     }
-    private int reloadDuration() { return Math.round(weapon.reload*inventory().multiplier(weapon,Loadout.Part.MAG)); }
+    private int reloadDuration() { return Math.max(1,Math.round(weapon.reload*inventory().multiplier(weapon,Loadout.Part.MAG))); }
 
     void reset() {
         closeBench();
@@ -149,20 +149,20 @@ final class Shooter {
         List<ItemStack> keep=new ArrayList<>();
         for (int i=0;i<storage.length;i++) {
             ItemStack item=storage[i];
-            if (Kit.isGun(item)) storage[i]=null;
+            if (Kit.isRangeItem(item)) storage[i]=null;
             else if (i<Weapon.ALL.length && item!=null && !item.isEmpty()) keep.add(item);
         }
         for (int i=Weapon.ALL.length;i<storage.length && !keep.isEmpty();i++)
             if (storage[i]==null || storage[i].isEmpty()) storage[i]=keep.removeFirst();
         if (!keep.isEmpty()) { player.sendMessage("装備用にあと"+keep.size()+"枠空けてください。"); return; }
         for (Weapon w:Weapon.ALL) {
-            magazines[w.ordinal()]=w.capacity;
-            storage[w.ordinal()]=Kit.gun(w,packReady);
-            Kit.setParts(storage[w.ordinal()],inventory().mounted.get(w));
+            magazines[w.slot]=w.capacity;
+            storage[w.slot]=Kit.gun(w,packReady);
+            Kit.setParts(storage[w.slot],inventory().mounted.get(w));
         }
         Arrays.fill(readyAt,0);
         inv.setStorageContents(storage);
-        inv.setHeldItemSlot(weapon.ordinal());
+        inv.setHeldItemSlot(weapon.slot);
         ammo=weapon.capacity;
         pose=0;
         bar.show(weapon,clock);
@@ -186,10 +186,10 @@ final class Shooter {
         packReady=loaded;
         var inventory=player.getInventory();
         for (Weapon w:Weapon.ALL) {
-            ItemStack gun=inventory.getItem(w.ordinal());
+            ItemStack gun=inventory.getItem(w.slot);
             if (!Kit.isGun(gun)) continue;
             Kit.setPose(gun,w,w==weapon?pose:0,loaded);
-            inventory.setItem(w.ordinal(),gun);
+            inventory.setItem(w.slot,gun);
         }
         if (loaded && kit==null) bar.packLoaded(weapon,clock);
     }
@@ -258,13 +258,13 @@ final class Shooter {
     void switchSlot(Weapon next) {
         if (weapon==next) { if (kit==null) bar.show(weapon,clock); return; }
         if (kit==null) bar.slide(weapon,next,clock);
-        magazines[weapon.ordinal()]=ammo;
-        readyAt[weapon.ordinal()]=clock+cooldown;
+        magazines[weapon.slot]=ammo;
+        readyAt[weapon.slot]=clock+cooldown;
         pose(0);
         release();
         weapon=next;
-        ammo=magazines[next.ordinal()];
-        cooldown=Math.max(0,readyAt[next.ordinal()]-clock);
+        ammo=magazines[next.slot];
+        cooldown=Math.max(0,readyAt[next.slot]-clock);
         lastShot=-100;
         reload=inspect=-1;
         pose=indicator=0;
@@ -354,8 +354,8 @@ final class Shooter {
             pose(50+inspect);
             if (++inspect==INSPECT) inspect=-1;
         } else {
-            if ((weapon==Weapon.M870 || weapon==Weapon.AWP) && clock-lastShot==8)
-                sound("bolt",.7f,weapon==Weapon.M870?.85f:1.12f);
+            if ((weapon.manual()) && clock-lastShot==8)
+                sound("bolt",.7f,weapon.mode.equals("PUMP")?.85f:1.12f);
             int frame=aim ? 1 : ammo==0 ? 3 : player.isSprinting() ? 2 : 0;
             if (flash>0) {
                 frame=FIRE_POSES[FIRE_POSES.length-flash]+(aim?1:0);
@@ -370,7 +370,7 @@ final class Shooter {
 
     private static Component ink(String s,int color) { return Component.text(s,TextColor.color(color)); }
     private void hud(boolean held,boolean aim) {
-        if (!held) { player.sendActionBar(ink("1–6    武器を装備      /      試射レーン 01",MINT)); return; }
+        if (!held) { player.sendActionBar(ink("1–"+Weapon.ALL.length+"    武器を装備      /      試射レーン 01",MINT)); return; }
         int progress=Math.max(0,reload*9/reloadDuration());
         String state=reload>=0 ? "装填  "+"▰".repeat(progress)+"▱".repeat(9-progress)
                 : ammo==0 ? "F  再装填" : inspect>=0 ? "INSPECT" : aim ? "ADS" : weapon.mode;
@@ -428,7 +428,7 @@ final class Shooter {
                 .add(right.clone().multiply(aim?0:.16)).subtract(up.clone().multiply(aim?.085:.16));
         float tone=weapon.tone*(.98f+rng.nextFloat()*.04f);
         sound("shot",.92f,tone);
-        if (weapon==Weapon.M870 || weapon==Weapon.AWP) sound("far",.5f,tone*1.12f);
+        if (weapon.manual()) sound("far",.5f,tone*1.12f);
         List<Player> viewers=world.getNearbyPlayers(eye,136).stream().toList();
         for (Player listener:viewers) {
             if (listener.equals(player)) continue;
@@ -444,7 +444,7 @@ final class Shooter {
         }
         eject(eye,forward,right,up);
         clearImpact();
-        int pellets=weapon==Weapon.M870?9:1, onTarget=0;
+        int pellets=weapon.spec.pellets(), onTarget=0;
         Location point=null;
         boolean target=false, bull=false;
         for (int i=0;i<pellets;i++) {

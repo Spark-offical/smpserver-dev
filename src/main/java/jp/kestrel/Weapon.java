@@ -1,38 +1,39 @@
 package jp.kestrel;
 
-import java.util.Locale;
+import java.util.stream.IntStream;
 import net.kyori.adventure.key.Key;
 
-/** Inventory order and tuning for the range. Times are in game ticks. */
-enum Weapon {
-    //       class  mag delay reload  fire     recoil  hip    aimed    zoom   tone
-    AKM    ("AR",   30,  3,   40,   "AUTO",   1.14f, .005,  .0014,   .48,  .87f),
-    MP5    ("SMG",  30,  2,   32,   "AUTO",    .61f, .004,  .0020,   .36, 1.25f),
-    M870   ("SG",    6, 15,   52,   "PUMP",   2.10f, .036,  .0230,   .33,  .66f),
-    AWP    ("SR",    5, 24,   54,   "BOLT",   2.35f, .028,  .0002,   .89,  .56f),
-    M249   ("LMG",  80,  2,   72,   "AUTO",   1.26f, .009,  .0030,   .45,  .77f),
-    G17    ("HG",   17,  4,   26,   "SEMI",    .78f, .003,  .0019,   .27, 1.45f);
+/** Weapon identities are stable for the lifetime of this plugin. */
+final class Weapon {
+    static final Weapon[] ALL=IntStream.range(0,Catalog.DATA.weapons().size())
+            .mapToObj(i->new Weapon(i,Catalog.DATA.weapons().get(i))).toArray(Weapon[]::new);
+    static final Weapon STARTER=java.util.Arrays.stream(ALL).filter(w->w.spec.starter()).findFirst().orElseThrow();
 
-    static final Weapon[] ALL=values();
+    final Catalog.Gun spec;
+    final int slot;
     final String category, mode;
     final Key model;
     final int capacity, delay, reload;
     final float recoil, tone;
     final double hip, aimed, zoom;
-    Weapon(String category,int capacity,int delay,int reload,String mode,float recoil,
-           double hip,double aimed,double zoom,float tone) {
-        this.category=category;
-        this.mode=mode;
-        this.capacity=capacity;
-        this.delay=delay;
-        this.reload=reload;
-        this.recoil=recoil;
-        this.hip=hip;
-        this.aimed=aimed;
-        this.zoom=zoom;
-        this.tone=tone;
-        model=Key.key("kestrel",name().toLowerCase(Locale.ROOT));
+
+    private Weapon(int index,Catalog.Gun spec) {
+        this.spec=spec;
+        slot=index;
+        category=spec.category();
+        mode=spec.mode();
+        capacity=spec.capacity();
+        delay=spec.delayTicks();
+        reload=spec.reloadTicks();
+        recoil=spec.recoil();
+        tone=spec.tone();
+        hip=spec.hipSpread();
+        aimed=spec.aimSpread();
+        zoom=spec.zoom();
+        model=Key.key("kestrel",spec.id());
     }
+    @Override public String toString() { return spec.name(); }
+    boolean manual() { return mode.equals("PUMP") || mode.equals("BOLT"); }
     boolean auto() { return mode.equals("AUTO"); }
     static Weapon at(int slot) { return ALL[Math.floorMod(slot,ALL.length)]; }
 }

@@ -94,8 +94,8 @@ public final class Kestrel extends JavaPlugin implements Listener {
 
     static void help(Player p) {
         p.sendMessage(Component.text("▰  KESTREL   /   01   ", TextColor.color(0x6ef6cf))
-                .append(Component.text("試射レーン  /  6 WEAPONS",NamedTextColor.WHITE)));
-        p.sendMessage("ホイールまたは1〜6で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
+                .append(Component.text("試射レーン  /  "+Weapon.ALL.length+" WEAPONS",NamedTextColor.WHITE)));
+        p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("Shift＋F  武器カスタム　ホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
         p.sendMessage("後ろのボタンでバトロワ参加  /br join   1人は下見、2〜5人で対戦  /br leave で帰還");
@@ -167,11 +167,11 @@ public final class Kestrel extends JavaPlugin implements Listener {
             } else s.switchSlot(Weapon.at(dst));
             return;
         }
-        // Vanilla scroll wraps over nine slots. Fold the unused part back into our six.
+        // Vanilla scroll wraps over nine slots. Fold the unused part back into the available roster.
         if (slot>=Weapon.ALL.length) {
             e.setCancelled(true);
             int step=Math.floorMod(slot-e.getPreviousSlot()+4,9)-4;
-            int dest=Weapon.at(e.getPreviousSlot()+step).ordinal();
+            int dest=Weapon.at(e.getPreviousSlot()+step).slot;
             s.switchSlot(Weapon.at(dest));
             e.getPlayer().getInventory().setHeldItemSlot(dest);
         } else s.switchSlot(Weapon.at(slot));

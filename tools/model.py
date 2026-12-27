@@ -1,4 +1,4 @@
-"""Build the six range weapons and UI from authored game geometry. Axes: +Y up, -Z muzzle."""
+"""Build the range weapons and UI from authored game geometry. Axes: +Y up, -Z muzzle."""
 from pathlib import Path
 import math, struct, random, json, zlib, zipfile
 import workbench
@@ -184,7 +184,7 @@ def pose(frame):
         slap=math.exp(-((t-21)/1.4)**2)
         rotation=(8+7*tilt+4*slap,13+26*tilt,-5-38*tilt-6*rack)
         offset=(-4.61-.85*tilt,3.26+2.7*tilt+.44*slap,-1.65-2.32*tilt+.55*rack)
-        local['mag']=(-.53*yank,-11*yank,-1.9*yank) if active!='m870' else (0,-4*yank,3*yank)
+        local['mag']=(-.53*yank,-11*yank,-1.9*yank) if profile.name!='M870' else (0,-4*yank,3*yank)
         local['hand']=(-.53*yank,-11*yank-3*reach+4*rack,3.27*reach-1.9*yank+1.3*rack)
         local['bolt']=(0,0,1.32*rack)
     if 50<=frame<96:
@@ -195,10 +195,10 @@ def pose(frame):
         offset=(-4.61-4.35*tilt,3.26+3.84*tilt,-1.65-4.37*tilt)
         scale=round(profile.scale*(1-.28*tilt),3)
         if 'stock' in parts: include.append('stock')
-    if active=='g17':
+    if profile.name=='G17':
         include.remove('hand')
         include.remove('sleeve')
-    if active=='m870' and step in SHOT:
+    if profile.name=='M870' and step in SHOT:
         local['hand']=local['bolt']
     local['sleeve']=tuple(a+b for a,b in zip((-3.48,-3.46,-5.55),local.get('hand',(0,0,0))))
     local['arm']=(2,-5.57,5.51)
@@ -213,9 +213,9 @@ def pose(frame):
         group.append(optional(piece,label))
     return composite(group)
 
-def generate_weapon(spec):
+def generate_weapon(spec, key=None):
     global active,profile
-    active=spec.name.lower()
+    active=key or spec.name.lower()
     profile=spec
     parts.clear()
     rig(spec.muzzle)
@@ -271,19 +271,20 @@ def generate_weapon(spec):
         'fallback':idle,'entries':entries}})
     write('items/brass.json',{'model':model('case')})
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
-def generate():
-    from shapes import WEAPONS
+def generate(snapshot=None):
+    from catalog import load, MODELS
+    weapons=(json.loads(snapshot.read_text(encoding="utf-8")) if snapshot else load())["weapons"]
     from cards import draw_cards
     from hud_font import generate as font
     from reticle import generate as reticles
     atlas()
     workbench.panel(resource,write)
     hide_vanilla_crosshair()
-    reticles(WEAPONS,resource)
+    reticles(weapons,resource)
     silhouettes=[]
-    for spec in WEAPONS:
-        generate_weapon(spec)
-        silhouettes.append((spec, {k:v for k,v in parts.items() if k in ('frame','bolt','mag','stock')}))
+    for gun in weapons:
+        generate_weapon(MODELS[gun["model"]],gun["id"])
+        silhouettes.append((gun, {k:v for k,v in parts.items() if k in ('frame','bolt','mag','stock')}))
     draw_cards(silhouettes,tiles,colors,resource,write)
     font(resource)
     OUTPUT.parent.mkdir(parents=True,exist_ok=True)
@@ -291,4 +292,8 @@ def generate():
         for path,data in sorted(files.items()):
             z.writestr(zipfile.ZipInfo(path),data,compress_type=zipfile.ZIP_DEFLATED)
     print(len(files),'generated assets')
-if __name__=='__main__': generate()
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--catalog',type=Path)
+    generate(parser.parse_args().catalog)

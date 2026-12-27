@@ -65,35 +65,39 @@ def draw_cards(models,tiles,colors,resource,write):
                 if (x,y-1) not in pixels: col=tuple(min(255,c+72) for c in col)
                 box(x,y,1,1,col)
             box(7,52,98,1,rgba('32535b'))
-            text(8,9,spec.tag,accent)
+            text(8,9,spec['category'],accent)
             text(93,9,'0'+str(i+1),accent)
-            text(56-3*len(spec.name),56,spec.name,white)
+            text(56-3*len(spec['name']),56,spec['name'],white)
             (selected if active else idle).append([bytes(k for px in row for k in px) for row in img])
 
     providers=[]
-    def atlas(name,code,height,cards):
-        # Two columns, three rows. Minecraft centres the run by glyph advances.
+    n=len(idle)
+    def atlas(name,role,height,cards):
+        # Each role uses n glyphs. A trailing null cell pads odd weapon counts.
+        code=0xe100+role*n
         width=len(cards[0][0])//4
-        header=struct.pack('>IIBBBBB',width*2,H*3,8,6,0,0,0)
-        raster=b''.join(b'\0'+a+b for i in (0,2,4) for a,b in zip(cards[i],cards[i+1]))
+        if len(cards)%2: cards=cards+[[bytes(width*4)]*H]
+        pairs=range(0,len(cards),2)
+        header=struct.pack('>IIBBBBB',width*2,H*len(pairs),8,6,0,0,0)
+        raster=b''.join(b'\0'+a+b for i in pairs for a,b in zip(cards[i],cards[i+1]))
         png=bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(raster))+chunk(b'IEND',b'')
         resource('textures/font/'+name+'.png',png)
         providers.append(dict(type='bitmap',file='kestrel:font/'+name+'.png',
-            height=height,ascent=height//2+8,chars=[chr(code+i)+chr(code+i+1) for i in (0,2,4)]))
+            height=height,ascent=height//2+8,chars=[chr(code+i)+(chr(code+i+1) if i+1<n else chr(0)) for i in pairs]))
 
-    atlas('arsenal',0xe100,32,idle)
-    atlas('selected',0xe106,40,selected)
-    # Each phase has six variants per role. Crop the outer cards to a combined
+    atlas('arsenal',0,32,idle)
+    atlas('selected',1,40,selected)
+    # Each phase has three roles. Crop the outer cards to a combined
     # advance of 51 (including the one-pixel spacing added by each glyph).
     for p in range(1,16):
-        code=0xe110+(p-1)*18
+        role=2+(p-1)*3
         right=round(51*p/16)
         for k,advance in enumerate((51-right,right)):
             width=round((advance-1)*H/32)
             crop=slice(0,4*width) if k else slice(-4*width,None)
-            atlas(f'edge_{p}_{k}',code+k*6,32,[[row[crop] for row in img] for img in idle])
+            atlas(f'edge_{p}_{k}',role+k,32,[[row[crop] for row in img] for img in idle])
         # Complementary heights keep the centre pair at a constant total width.
         blend=[[bytes((x*(16-p)+y*p+8)//16 for x,y in zip(a,b))
                 for a,b in zip(off,on)] for off,on in zip(idle,selected)]
-        atlas(f'focus_{p}',code+12,32+2*round(p/4),blend)
+        atlas(f'focus_{p}',role+2,32+2*round(p/4),blend)
     write('font/arsenal.json',dict(providers=providers))

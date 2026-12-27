@@ -21,43 +21,32 @@ final class Loadout {
         final Material icon;
         Part(String name,String stat,Material icon) { this.name=name; this.stat=stat; this.icon=icon; }
         boolean fits(Weapon w) {
-            return switch(this) {
-                case GRIP -> w==Weapon.AKM || w==Weapon.MP5 || w==Weapon.M249;
-                case LASER -> w!=Weapon.AWP;
-                case MAG -> w!=Weapon.M870;
-            };
+            return w.spec.slots().contains(name().toLowerCase(Locale.ROOT));
         }
     }
 
-    enum Rarity {
-        COMMON("コモン",0xe2edf6), RARE("レア",0x77c4ff);
-        final String name;
-        final int color;
-        Rarity(String name,int color) { this.name=name; this.color=color; }
-    }
-
-    enum Attachment {
-        VERTICAL(Part.GRIP,"V1 グリップ",Rarity.COMMON,20),
-        RED(Part.LASER,"L1 赤色レーザー",Rarity.COMMON,25),
-        QUICK(Part.MAG,"Q1 クイックマグ",Rarity.COMMON,25);
-
+    static final class Attachment {
+        static final List<Attachment> ALL=Catalog.DATA.attachments().stream().map(Attachment::new).toList();
+        final Catalog.Accessory spec;
         final Part slot;
         final String name;
-        final Rarity rarity;
-        final int reduction;
-        Attachment(Part slot,String name,Rarity rarity,int reduction) {
-            this.slot=slot;
-            this.name=name;
-            this.rarity=rarity;
-            this.reduction=reduction;
+        final String rarity;
+        final int color, reduction;
+        private Attachment(Catalog.Accessory spec) {
+            this.spec=spec;
+            slot=Part.valueOf(spec.slot().toUpperCase(Locale.ROOT));
+            name=spec.name();
+            rarity=spec.rarity().name();
+            color=Integer.parseInt(spec.rarity().color().substring(1),16);
+            reduction=spec.reduction();
         }
-        boolean fits(Weapon gun) { return slot.fits(gun); }
+        boolean fits(Weapon gun) { return slot.fits(gun) && spec.weapons().contains(gun.spec.id()); }
         String effect() { return slot.stat+" −"+reduction+"%"; }
     }
 
-    final EnumSet<Weapon> weapons=EnumSet.of(Weapon.G17);
-    final Map<Attachment,Integer> bag=new EnumMap<>(Attachment.class);
-    final Map<Weapon,EnumMap<Part,Attachment>> mounted=new EnumMap<>(Weapon.class);
+    final Set<Weapon> weapons=new LinkedHashSet<>(List.of(Weapon.STARTER));
+    final Map<Attachment,Integer> bag=new HashMap<>();
+    final Map<Weapon,EnumMap<Part,Attachment>> mounted=new HashMap<>();
     private final boolean unlimited;
     private int revision;
 
@@ -78,7 +67,7 @@ final class Loadout {
 
     // A fitted item belongs to its weapon. Identical loose copies share a row.
     List<Attachment> options(Weapon gun,Part slot) {
-        return Arrays.stream(Attachment.values())
+        return Attachment.ALL.stream()
                 .filter(a->a.slot==slot && a.fits(gun))
                 .filter(a->unlimited || a==equipped(gun,slot) || count(a)>0).toList();
     }
@@ -147,7 +136,7 @@ final class Loadout {
         for(int i=page*PAGE;i<Math.min(options.size(),(page+1)*PAGE);i++) {
             var item=options.get(i);
             option(9+i%PAGE,item.slot.icon,item.name+(item==current?"  装備中":unlimited?"":"  ×"+count(item)),
-                    item.rarity.name+"  "+item.effect(),TextColor.color(item.rarity.color));
+                    item.rarity+"  "+item.effect(),TextColor.color(item.color));
         }
     }
 

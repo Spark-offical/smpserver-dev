@@ -33,8 +33,13 @@ final class PanelText {
         p.glyph(0,0,0,'#');
         p.glyph(1,0,0,'#');
         p.glyph(2,81,10,'#');
-        p.label(7,10,9,weapon.name());
-        p.label(reload?8:6,39,9,reload?"RELOAD":ads?"ADS":weapon.mode);
+        String name=weapon.toString();
+        String mode=reload?"RELOAD":ads?"ADS":weapon.mode;
+        if (name.length()+mode.length()<=10) {
+            p.label(7,10,9,name);
+            p.label(reload?8:6,Math.max(39,16+name.length()*6),9,mode);
+        } else if (reload || ads) p.label(reload?8:6,10,9,mode);
+        else p.label(7,10,9,name);
         int digit=low||reload?11:10;
         p.glyph(digit,11,22,(char)('0'+ammo/10));
         p.glyph(digit,33,22,(char)('0'+ammo%10));

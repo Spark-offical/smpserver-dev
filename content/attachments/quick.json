@@ -1,0 +1,10 @@
+{
+  "name": "Q1 クイックマグ",
+  "slot": "mag",
+  "rarity": "common",
+  "reduction": 25,
+  "weapons": [
+    "*"
+  ],
+  "weight": 10
+}

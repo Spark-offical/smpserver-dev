@@ -1,0 +1,10 @@
+{
+  "common": {
+    "name": "コモン",
+    "color": "#e2edf6"
+  },
+  "rare": {
+    "name": "レア",
+    "color": "#77c4ff"
+  }
+}

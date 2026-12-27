@@ -1,0 +1,20 @@
+{
+  "name": "AWP",
+  "order": 4,
+  "model": "awp",
+  "category": "SR",
+  "mode": "BOLT",
+  "capacity": 5,
+  "delayTicks": 24,
+  "reloadTicks": 54,
+  "damage": 83,
+  "pellets": 1,
+  "recoil": 2.35,
+  "hipSpread": 0.028,
+  "aimSpread": 0.0002,
+  "zoom": 0.89,
+  "scope": true,
+  "tone": 0.56,
+  "starter": false,
+  "weight": 10
+}

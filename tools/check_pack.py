@@ -1,20 +1,24 @@
-"""Check the built artifacts, six item dispatch trees, poses, fonts and jar embedding."""
+"""Check the built artifacts, item dispatch trees, poses, fonts and jar embedding."""
 from pathlib import Path
 import json,struct,zipfile,zlib
-from shapes import WEAPONS
+from catalog import load, SLOTS
+
+content=load()
+weapons=content["weapons"]
 
 out=Path(__file__).resolve().parents[1]/'build/libs'
 pack=out/'Kestrel-Pack.zip'
 license_text=(Path(__file__).resolve().parents[1]/'LICENSE.md').read_bytes()
 root='assets/kestrel/'
 with zipfile.ZipFile(out/'Kestrel.jar') as jar:
+    assert json.loads(jar.read("kestrel-catalog.json")) == content
     assert jar.read('LICENSE.md')==license_text
     assert jar.read(pack.name)==pack.read_bytes()
 with zipfile.ZipFile(pack) as z:
     assert z.read('LICENSE.md')==license_text
     paths=set(z.namelist())
     assert len(paths)==len(z.namelist()) and z.testzip() is None
-    assert not any('/k9' in name for name in paths)
+    assert root+'items/k9.json' not in paths
     # UI textures use one unfiltered RGB stream. Inspect its signature and rows as well as the ZIP.
     panels={'workbench':(1088,576),'workbench_single':(1088,576)}
     for style in ('row','cursor','field'):
@@ -48,7 +52,7 @@ with zipfile.ZipFile(pack) as z:
             else: visit(v)
     for path in paths:
         if path.endswith('.json'): visit(json.loads(z.read(path)))
-    for name in ['ads','scope',*(weapon.name.lower() for weapon in WEAPONS)]:
+    for name in ['ads','scope',*(weapon['id'] for weapon in weapons)]:
         png=z.read(root+'textures/reticle/'+name+'.png')
         width,height=struct.unpack('>II',png[16:24])
         pixels=zlib.decompress(png[41:])
@@ -67,18 +71,15 @@ with zipfile.ZipFile(pack) as z:
         else:
             assert pixel(0,0)[3]==0
             assert any(pixel(x,0)[3]>200 for x in range(3,18))
-    for weapon in WEAPONS:
+    for weapon in weapons:
         for suffix in ('','_held'):
-            item=root+'items/'+weapon.name.lower()+suffix+'.json'
+            item=root+'items/'+weapon['id']+suffix+'.json'
             tree=json.loads(z.read(item))['model']
             assert not any(s in str(tree) for s in ('_dot','/dot','hip_reticle'))
             options=tree['fallback']['models']
             flags={n['index'] for n in options if n.get('property')=='minecraft:custom_model_data'}
-            expected={0,1,2}
-            if weapon.name not in ('AKM','MP5','M249'): expected.remove(0)
-            if weapon.name=='AWP': expected.remove(1)
-            if weapon.name=='M870': expected.remove(2)
-            assert flags==expected,(weapon.name,suffix,flags)
+            expected={SLOTS.index(slot) for slot in weapon['slots']}
+            assert flags==expected,(weapon['id'],suffix,flags)
             if suffix: continue
             entries=tree['cases'][0]['model']['entries']
             assert entries[-1]==dict(threshold=120,model={'type':'minecraft:empty'})
@@ -96,7 +97,7 @@ with zipfile.ZipFile(pack) as z:
         chars=''.join(row for font in providers for row in font['chars'])
         if name=='arsenal':
             assert [font['height'] for font in providers[:2]]==[32,40]
-            assert list(map(ord,chars))==[*range(0xe100,0xe10c),*range(0xe110,0xe110+15*18)]
+            assert list(map(ord,chars.replace(chr(0),'')))==list(range(0xe100,0xe100+47*len(weapons)))
             # Each animated run must have the same GUI width as the idle run.
             def advance(font):
                 png=z.read(root+'textures/'+font['file'].split(':')[1])
@@ -107,5 +108,5 @@ with zipfile.ZipFile(pack) as z:
                 left,right,focus=phases[i*3:i*3+3]
                 assert left+right==idle
                 assert focus+phases[(14-i)*3+2]==idle+active
-        else: assert set(''.join(w.name for w in WEAPONS)+'BOLTPUMPSEMIAUTORELOAD')<=set(chars)
-    print('OK: six weapons, observer models, 600 poses, HUD, carousel and embedded ZIP')
+        else: assert set(''.join(w['name'] for w in weapons)+'BOLTPUMPSEMIAUTORELOAD')<=set(chars)
+    print(f'OK: {len(weapons)} weapons, observer models, {100*len(weapons)} poses, HUD, carousel and embedded ZIP')

@@ -1,0 +1,11 @@
+{
+  "name": "V2 グリップ",
+  "slot": "grip",
+  "rarity": "rare",
+  "reduction": 30,
+  "weapons": [
+    "akm",
+    "vx7"
+  ],
+  "weight": 2
+}

@@ -1,0 +1,10 @@
+{
+  "name": "L1 赤色レーザー",
+  "slot": "laser",
+  "rarity": "common",
+  "reduction": 25,
+  "weapons": [
+    "*"
+  ],
+  "weight": 10
+}

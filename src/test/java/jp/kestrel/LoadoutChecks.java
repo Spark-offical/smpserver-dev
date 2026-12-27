@@ -1,9 +1,8 @@
 package jp.kestrel;
 
 import java.util.List;
-import static jp.kestrel.Loadout.Attachment.*;
-import static jp.kestrel.Loadout.Part.*;
-import static jp.kestrel.Weapon.*;
+import jp.kestrel.Loadout.Attachment;
+import jp.kestrel.Loadout.Part;
 
 public final class LoadoutChecks {
     private static void check(boolean valid) {
@@ -11,47 +10,49 @@ public final class LoadoutChecks {
     }
 
     public static void main(String[] args) {
-        var kit=new Loadout();
-        check(kit.options(AKM,GRIP).isEmpty());
-        check(!kit.change(AKM,GRIP,VERTICAL));
-        kit.collect(VERTICAL);
-        kit.collect(QUICK);
-        kit.collect(RED);
-        check(kit.options(AKM,GRIP).equals(List.of(VERTICAL)));
-        check(kit.options(AWP,LASER).isEmpty());
-        check(kit.options(M870,MAG).isEmpty());
-        check(!kit.change(G17,GRIP,VERTICAL));
-        check(!kit.change(AKM,GRIP,RED));
-        check(kit.change(AKM,GRIP,VERTICAL));
-        check(kit.count(VERTICAL)==0);
-        check(kit.options(AKM,GRIP).equals(List.of(VERTICAL)));
-        check(kit.options(MP5,GRIP).isEmpty());
-        check(!kit.change(MP5,GRIP,VERTICAL));
-        check(!kit.change(AKM,GRIP,QUICK));
-        check(kit.equipped(AKM,GRIP)==VERTICAL);
-        check(kit.multiplier(AKM,GRIP)==.80f);
-        kit.collect(VERTICAL);
-        check(kit.options(AKM,GRIP).equals(List.of(VERTICAL)));
-        check(!kit.change(AKM,GRIP,VERTICAL));
-        check(kit.count(VERTICAL)==1);
-        check(kit.change(MP5,GRIP,VERTICAL));
-        check(kit.count(VERTICAL)==0);
-        check(kit.change(AKM,GRIP,null));
-        check(!kit.change(AKM,GRIP,null));
-        check(kit.count(VERTICAL)==1);
-        check(kit.equipped(MP5,GRIP)==VERTICAL);
-        check(kit.multiplier(AKM,GRIP)==1f);
+        check(Weapon.ALL.length==Catalog.DATA.weapons().size());
+        check(Weapon.at(-1)==Weapon.ALL[Weapon.ALL.length-1]);
+        check(new Loadout().weapons.equals(java.util.Set.of(Weapon.STARTER)));
         var training=new Loadout(true);
-        check(training.options(AKM,GRIP).equals(List.of(VERTICAL)));
-        check(training.options(AKM,LASER).equals(List.of(RED)));
-        check(training.options(AKM,MAG).equals(List.of(QUICK)));
-        for (Weapon gun:Weapon.ALL) for (Loadout.Part slot:Loadout.Part.values()) {
-            var items=training.options(gun,slot);
-            check(items.isEmpty()!=slot.fits(gun));
-            for (var item:items) {
-                check(item.slot==slot && item.fits(gun));
-                check(training.change(gun,slot,item));
-                check(training.change(gun,slot,null));
+        for (Weapon gun:Weapon.ALL) {
+            check(Weapon.at(gun.slot)==gun);
+            check(gun.model.value().equals(gun.spec.id()));
+            for (Part slot:Part.values()) {
+                var available=training.options(gun,slot);
+                for (var item:Attachment.ALL) {
+                    var kit=new Loadout();
+                    check(kit.options(gun,slot).isEmpty());
+                    check(!kit.change(gun,slot,item));
+                    kit.collect(item);
+                    if (slot!=item.slot || !item.spec.weapons().contains(gun.spec.id())) {
+                        check(!available.contains(item));
+                        check(!kit.change(gun,slot,item) && kit.count(item)==1);
+                        continue;
+                    }
+                    check(available.contains(item) && slot.fits(gun));
+                    check(training.change(gun,slot,item));
+                    check(training.change(gun,slot,null));
+                    check(kit.options(gun,slot).equals(List.of(item)));
+                    check(kit.change(gun,slot,item) && kit.count(item)==0);
+                    check(kit.options(gun,slot).equals(List.of(item)));
+                    check(kit.multiplier(gun,slot)==(100-item.reduction)/100f);
+                    for (Weapon other:Weapon.ALL) if (other!=gun) {
+                        check(!kit.change(other,slot,item));
+                        check(kit.options(other,slot).isEmpty());
+                    }
+                    kit.collect(item);
+                    check(!kit.change(gun,slot,item) && kit.count(item)==1);
+                    check(kit.options(gun,slot).equals(List.of(item)));
+                    check(kit.change(gun,slot,null) && kit.count(item)==2);
+                    check(!kit.change(gun,slot,null) && kit.multiplier(gun,slot)==1f);
+                    for (var other:available) if (other!=item) {
+                        kit.collect(other);
+                        check(kit.change(gun,slot,item));
+                        check(kit.change(gun,slot,other));
+                        check(kit.count(item)==2 && kit.count(other)==0);
+                        check(kit.equipped(gun,slot)==other && kit.change(gun,slot,null));
+                    }
+                }
             }
         }
         check(training.bag.isEmpty());

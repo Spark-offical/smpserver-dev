@@ -144,11 +144,11 @@ final class Workbench {
         Part active=slots[index];
         angle+=(switch(active){case LASER->68;case GRIP->80;case MAG->99;}-angle)*.32f;
         tilt+=((active==Part.LASER?13:-8)-tilt)*.3f;
-        float px=switch(gun){case G17->8.4f;case MP5->8.1f;case AWP->6.8f;default->7.2f;};
+        float px=switch(gun.spec.model()){case "g17"->8.4f;case "mp5"->8.1f;case "awp"->6.8f;default->7.2f;};
         // Compress only camera depth. The visible surface stays clear of the backing panel.
         float scale=15*px*(.86f+.14f*Math.min(age/7f,1));
         var rotation=new Quaternionf().rotationXYZ((float)Math.toRadians(tilt),(float)Math.toRadians(angle),0);
-        var origin=new Vector3f(-83,gun==Weapon.G17?20:13,23);
+        var origin=new Vector3f(-83,gun.spec.model().equals("g17")?20:13,23);
         hud.resize(model,new Transformation(origin,new Quaternionf(),new Vector3f(scale,scale,scale*.32f),
                 new Quaternionf(rotation).rotateY((float)Math.PI)));
         model.setInterpolationDelay(0);
@@ -156,13 +156,13 @@ final class Workbench {
             Part part=slots[i];
             float x=tabX(part)-272,y=144-tabY(part)+(part==Part.LASER?-16:16);
             Vector3f pin=switch(part) {
-                case LASER -> gun==Weapon.G17?new Vector3f(0,-2.4f,-3.7f):new Vector3f(-2,.5f,-8.77f);
+                case LASER -> gun.spec.model().equals("g17")?new Vector3f(0,-2.4f,-3.7f):new Vector3f(-2,.5f,-8.77f);
                 case GRIP -> new Vector3f(0,-4,-9);
-                case MAG -> switch(gun){
-                    case AKM -> new Vector3f(0,-9,-6.2f);
-                    case MP5 -> new Vector3f(0,-8.7f,-4);
-                    case G17 -> new Vector3f(0,-7.35f,5);
-                    case M249 -> new Vector3f(0,-7,-2.6f);
+                case MAG -> switch(gun.spec.model()){
+                    case "akm" -> new Vector3f(0,-9,-6.2f);
+                    case "mp5" -> new Vector3f(0,-8.7f,-4);
+                    case "g17" -> new Vector3f(0,-7.35f,5);
+                    case "m249" -> new Vector3f(0,-7,-2.6f);
                     default -> new Vector3f(0,-5,-2);
                 };
             };
@@ -176,7 +176,7 @@ final class Workbench {
 
     private static String nameOf(Attachment item) { return item==null?"装備なし":item.name; }
     private String detail(Attachment item) {
-        return item==null?"":item.rarity.name+"   "+item.effect();
+        return item==null?"":item.rarity+"   "+item.effect();
     }
 
     private void refresh() {
@@ -243,10 +243,10 @@ final class Workbench {
             Attachment item=pos==0?null:options.get(pos-1);
             boolean worn=item==equipped;
             String tag=worn?(item==null?"現在":"装備中"):item==null||stock.unlimited()?"":"×"+stock.count(item);
-            row(i,pos==cursor?"cursor":"row",nameOf(item),item==null?WHITE:item.rarity.color,tag,worn?MINT:DIM);
+            row(i,pos==cursor?"cursor":"row",nameOf(item),item==null?WHITE:item.color,tag,worn?MINT:DIM);
         }
         write(hint,selected!=null?detail(selected):equipped!=null?"装備を外す":"装備なし",
-                selected==null?DIM:selected.rarity.color);
+                selected==null?DIM:selected.color);
         if (selected==equipped) action("off","左クリックで戻る");
         else if (selected==null) action("on","左クリックで外す");
         else action("off",equipped==null?"左クリックで装備":"左クリックで交換");

@@ -50,6 +50,6 @@ def draw(kind):
 
 def generate(weapons,resource):
     for w in weapons:
-        resource('textures/reticle/'+w.name.lower()+'.png',draw(w.tag))
+        resource('textures/reticle/'+w['id']+'.png',draw(w['category']))
     for kind in ('ads','scope'):
         resource('textures/reticle/'+kind+'.png',draw(kind))

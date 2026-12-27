@@ -9,7 +9,7 @@ SLOTS = ('grip','laser','quickmag')
 
 def accessories(spec,box):
     name=spec.name
-    if name in ('AKM','MP5','M249'):
+    if 'grip' in spec.slots:
         def grip(*args,**kw): box(*args,part='grip',**kw)
         grip('steel',0,-1.84,-9.1,2.46,.73,3.4)
         grip('carbon',0,-2.45,-9.1,1.95,.67,2.25)
@@ -17,7 +17,7 @@ def accessories(spec,box):
         for j in range(6):
             grip('blue',0,-3.1-.44*j,-9.02+j*.062,1.78,.16,1.91,rx=-8)
         grip('teal',0,-5.7,-8.63,1.81,.23,1.94,rx=-8)
-    if name!='AWP':
+    if 'laser' in spec.slots:
         x,y,z=(-2.36 if name=='M249' else -1.88,.5,-8.77) if name!='G17' else (0,-2.39,-3.68)
         def laser(col,dx,dy,dz,*size,**kw):
             box(col,x+dx,y+dy,z+dz,*size,part='laser',**kw)
@@ -26,7 +26,7 @@ def accessories(spec,box):
         laser('blue',0,0,-1.31,1.21,1.25,.51)
         laser('ember',0,0,-1.76,.72,.73,.25,lit=15)
         laser('ember',-.6,0,-.33,.09,.21,.42,lit=15)
-    if name!='M870':
+    if 'mag' in spec.slots:
         y,z,w,d,angle={
             'AKM':(-9.35,-6.29,2.45,3.48,38),'MP5':(-8.74,-4,2.31,3.15,14.4),
             'G17':(-7.35,4.97,2.69,3.27,-14),'AWP':(-5,-1.93,2.4,3.12,0),

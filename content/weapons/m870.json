@@ -1,0 +1,20 @@
+{
+  "name": "M870",
+  "order": 3,
+  "model": "m870",
+  "category": "SG",
+  "mode": "PUMP",
+  "capacity": 6,
+  "delayTicks": 15,
+  "reloadTicks": 52,
+  "damage": 13,
+  "pellets": 9,
+  "recoil": 2.1,
+  "hipSpread": 0.036,
+  "aimSpread": 0.023,
+  "zoom": 0.33,
+  "scope": false,
+  "tone": 0.66,
+  "starter": false,
+  "weight": 10
+}

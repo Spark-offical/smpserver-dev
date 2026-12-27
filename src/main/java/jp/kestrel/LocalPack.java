@@ -103,7 +103,7 @@ final class LocalPack implements AutoCloseable {
             player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
                     .packs(ResourcePackInfo.resourcePackInfo(PACK_ID, url, hash))
                     .replace(false).required(false)
-                    .prompt(Component.text("6丁の3Dモデル、武器選択UIと専用サウンドを読み込みますか？")).build());
+                    .prompt(Component.text(Weapon.ALL.length+"丁の3Dモデル、武器選択UIと専用サウンドを読み込みますか？")).build());
         } catch (URISyntaxException ex) {
             plugin.getLogger().warning("Invalid pack endpoint for " + player.getName());
             player.sendMessage("配布先を取得できません。サーバーアドレスとポートを指定して入り直してください。");

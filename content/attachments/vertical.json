@@ -1,0 +1,10 @@
+{
+  "name": "V1 グリップ",
+  "slot": "grip",
+  "rarity": "common",
+  "reduction": 20,
+  "weapons": [
+    "*"
+  ],
+  "weight": 10
+}

@@ -13,11 +13,21 @@ dependencies {
 }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+def catalogInputs = files(fileTree('content') { include '**/*.json' },
+        'tools/catalog.py', 'tools/shapes.py', 'tools/reticle.py', 'tools/hud_font.py')
+def snapshot = layout.buildDirectory.file('generated/catalog/kestrel-catalog.json')
+tasks.register('compileCatalog', Exec) {
+    inputs.files(catalogInputs)
+    outputs.file(snapshot)
+    commandLine 'python', 'tools/catalog.py', '--output', snapshot.get().asFile
+}
+tasks.named('processResources') { from(tasks.named('compileCatalog')) }
 def generatedPack = layout.buildDirectory.file('generated/arsenal.zip')
 tasks.register('rangeModels', Exec) {
-    inputs.files('tools/model.py','tools/shapes.py','tools/cards.py','tools/hud_font.py','tools/reticle.py','tools/workbench.py')
+    dependsOn 'compileCatalog'
+    inputs.files(snapshot, 'tools/model.py','tools/cards.py','tools/workbench.py','tools/shapes.py','tools/hud_font.py','tools/reticle.py')
     outputs.file(generatedPack)
-    commandLine 'python', 'tools/model.py'
+    commandLine 'python', 'tools/model.py', '--catalog', snapshot.get().asFile
 }
 tasks.register('packZip', Zip) {
     dependsOn 'rangeModels'
@@ -44,4 +54,7 @@ tasks.register('checkLoadout', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
     mainClass = 'jp.kestrel.LoadoutChecks'
 }
-tasks.named('check') { dependsOn 'checkLoadout' }
+tasks.register('checkCatalog', Exec) {
+    commandLine 'python', 'tools/test_catalog.py'
+}
+tasks.named('check') { dependsOn 'checkLoadout', 'checkCatalog' }

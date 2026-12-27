@@ -54,7 +54,7 @@ final class ArsenalBar {
 
     void show(Weapon current,int clock) {
         hideAt=clock+70;
-        position=target=current.ordinal()*STEP;
+        position=target=current.slot*STEP;
         render();
     }
 
@@ -63,7 +63,7 @@ final class ArsenalBar {
         if (!visible()) show(from,clock);
         hideAt=clock+70;
         // Keep the in-flight position, including when reversing or wrapping.
-        int delta=to.ordinal()-from.ordinal();
+        int delta=to.slot-from.slot;
         int count=Weapon.ALL.length;
         if (Math.abs(delta)>count/2) delta-=Integer.signum(delta)*count;
         target+=delta*STEP;
@@ -83,20 +83,20 @@ final class ArsenalBar {
     // The font in tools/cards.py provides a clipped left/right pair and a
     // partially highlighted card for each sixteenth of a step.
     private static char glyph(int index,int phase,int weapon) {
-        int code=0xe100;
+        int role=0;
         if (phase==0) {
-            if (index==2) code+=6;
+            if (index==2) role=1;
         } else {
-            int base=0xe110+(phase-1)*18;
-            code=switch(index) {
+            int base=2+(phase-1)*3;
+            role=switch(index) {
                 case 0 -> base;
-                case 5 -> base+6;
-                case 2 -> 0xe110+(STEP-phase-1)*18+12;
-                case 3 -> base+12;
-                default -> code;
+                case 5 -> base+1;
+                case 2 -> 2+(STEP-phase-1)*3+2;
+                case 3 -> base+2;
+                default -> 0;
             };
         }
-        return (char)(code+weapon);
+        return (char)(0xe100+role*Weapon.ALL.length+weapon);
     }
 
     private void render() {
@@ -106,7 +106,7 @@ final class ArsenalBar {
         var line=new StringBuilder();
         for (int i=0;i<count;i++) {
             Weapon w=Weapon.at(first+i);
-            if (loaded) line.append(glyph(i,phase,w.ordinal()));
+            if (loaded) line.append(glyph(i,phase,w.slot));
             else line.append(i==2?"  [ "+w+" ]  ":" "+w+" ");
         }
         if (mode!=Mode.SCREEN || !loaded) {

@@ -31,8 +31,15 @@ final class BattleRoyale {
     private int countdown, ticks;
     private boolean practice;
     private static final int GRACE=100;
-    private static final List<Loadout.Attachment> DROPS=List.of(
-            Loadout.Attachment.VERTICAL,Loadout.Attachment.RED,Loadout.Attachment.QUICK);
+    private static final List<Weapon> GUNS=pool(Arrays.asList(Weapon.ALL),w->w.spec.weight());
+    private static final List<Loadout.Attachment> DROPS=pool(Loadout.Attachment.ALL,a->a.spec.weight());
+
+    // Weights are small integers (0..100). Build each draw table once.
+    private static <T> List<T> pool(List<T> options,java.util.function.ToIntFunction<T> weight) {
+        var pool=new ArrayList<T>();
+        for (T option:options) pool.addAll(Collections.nCopies(weight.applyAsInt(option),option));
+        return List.copyOf(pool);
+    }
     private static final BoundingBox BUTTON=new BoundingBox(.04,81.02,4.72,.96,81.98,5.03);
     private record Pickup(Item item,Weapon gun,Loadout.Attachment part) {}
     private static final class Runner {
@@ -152,7 +159,7 @@ final class BattleRoyale {
             p.showBossBar(runner.hud);
             p.showTitle(Title.title(Component.text(practice?"DEPOT 02":"BATTLE ROYALE",NamedTextColor.AQUA),
                     Component.text(practice?"下見モード  /br leave で帰還":"5秒間はダメージ無効",NamedTextColor.WHITE)));
-            tell(p,"物資に近づくと拾います。1〜6で銃選択、Shift＋Fでパーツ着脱。");
+            tell(p,"物資に近づくと拾います。1〜"+Weapon.ALL.length+"で銃選択、Shift＋Fでパーツ着脱。");
             tell(p,practice?"もう1人参加すると対戦受付に戻ります。":"赤線の外はダメージ。緑線が次の安全地帯です。");
         }
         queue.clear();
@@ -161,26 +168,25 @@ final class BattleRoyale {
     }
 
     private void scatter() {
-        List<Weapon> guns=new ArrayList<>(List.of(Weapon.AKM,Weapon.MP5,Weapon.M870,Weapon.M249,Weapon.AWP));
         for (int x=-40;x<=40;x+=16) for (int z=-40;z<=40;z+=16) {
             List<Location> cells=new ArrayList<>();
             for(int a=x-6;a<=x+6;a++) for(int b=z-6;b<=z+6;b++) if (depot.open(a,b)) cells.add(depot.at(a,b));
             if (cells.isEmpty()) continue;
             Collections.shuffle(cells,random);
             Location first=cells.removeFirst();
-            drop(first,guns.get(random.nextInt(guns.size())),null);
+            drop(first,GUNS.get(random.nextInt(GUNS.size())),null);
             cells.stream().filter(l->l.distanceSquared(first)>12).findFirst().ifPresent(l->{
-                drop(l,null,random.nextInt(4)==0?null:DROPS.get(random.nextInt(DROPS.size())));
+                drop(l,null,DROPS.isEmpty() || random.nextInt(4)==0?null:DROPS.get(random.nextInt(DROPS.size())));
             });
         }
     }
 
     private void drop(Location loc,Weapon gun,Loadout.Attachment part) {
-        String name=gun!=null?gun.name():part!=null?part.rarity.name+"  "+part.name:"救急キット +35";
+        String name=gun!=null?gun.toString():part!=null?part.rarity+"  "+part.name:"救急キット +35";
         ItemStack stack=gun!=null?Kit.gun(gun,false):ItemStack.of(part!=null?part.slot.icon:Material.GOLDEN_APPLE);
         if (part!=null) stack.editMeta(meta->{
-            meta.displayName(Component.text(part.name,net.kyori.adventure.text.format.TextColor.color(part.rarity.color)));
-            meta.lore(List.of(Component.text(part.rarity.name+"  /  "+part.effect())));
+            meta.displayName(Component.text(part.name,net.kyori.adventure.text.format.TextColor.color(part.color)));
+            meta.lore(List.of(Component.text(part.rarity+"  /  "+part.effect())));
         });
         Item item=world.dropItem(loc.clone().add(0,.18,0),stack,it->{
             it.addScoreboardTag("kestrel.br.loot");
@@ -191,7 +197,7 @@ final class BattleRoyale {
             it.setCanPlayerPickup(false);
             it.setGravity(false);
             it.setVelocity(new org.bukkit.util.Vector());
-            it.customName(Component.text(name,part!=null?net.kyori.adventure.text.format.TextColor.color(part.rarity.color):gun!=null?NamedTextColor.GOLD:NamedTextColor.GREEN));
+            it.customName(Component.text(name,part!=null?net.kyori.adventure.text.format.TextColor.color(part.color):gun!=null?NamedTextColor.GOLD:NamedTextColor.GREEN));
             it.setCustomNameVisible(true);
         });
         loot.add(new Pickup(item,gun,part));
@@ -209,7 +215,7 @@ final class BattleRoyale {
             if (pick.gun!=null) {
                 if (!r.kit.weapons.add(pick.gun)) continue;
                 plugin.users.get(p.getUniqueId()).give(pick.gun);
-                msg=pick.gun+"  ["+(pick.gun.ordinal()+1)+"] で装備";
+                msg=pick.gun+"  ["+(pick.gun.slot+1)+"] で装備";
             } else if (pick.part!=null) {
                 r.kit.collect(pick.part);
                 msg=pick.part.name+"  Shift＋F で装着";
@@ -277,7 +283,7 @@ final class BattleRoyale {
             if (r.hp>0) continue;
             Location at=p.getLocation();
             if (depot.inside(at)) {
-                for (Weapon gun:r.kit.weapons) if(gun!=Weapon.G17) drop(at,gun,null);
+                for (Weapon gun:r.kit.weapons) if(gun!=Weapon.STARTER) drop(at,gun,null);
                 for (var parts:r.kit.mounted.values()) for (var part:parts.values()) drop(at,null,part);
                 r.kit.bag.forEach((part,count)->{for(int i=0;i<count;i++) drop(at,null,part);});
             }
@@ -296,9 +302,7 @@ final class BattleRoyale {
         Runner r=live.get(victim);
         boolean head=hit.getHitPosition().getY()>=victim.getEyeLocation().getY()-.22;
         if (ticks>=GRACE && !practice && r!=null && r.hp>0) {
-            int base=switch(gun) {
-                case AKM -> 22; case MP5 -> 14; case M870 -> 13; case AWP -> 83; case M249 -> 17; case G17 -> 19;
-            };
+            int base=gun.spec.damage();
             hurt(victim,r,head?base*3/2:base,shooter);
         }
         return head;
