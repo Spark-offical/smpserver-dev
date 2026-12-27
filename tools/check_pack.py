@@ -15,6 +15,20 @@ with zipfile.ZipFile(pack) as z:
     paths=set(z.namelist())
     assert len(paths)==len(z.namelist()) and z.testzip() is None
     assert not any('/k9' in name for name in paths)
+    # UI textures use one unfiltered RGB stream. Inspect its signature and rows as well as the ZIP.
+    panels={'workbench':(1088,576),'workbench_single':(1088,576),'bench_trial':(288,48)}
+    for state in ('on','off','locked'):
+        panels['bench_action_'+state]=(304,64)
+        for suffix in ('','_focus'):
+            panels['bench_'+state+suffix]=(288,64)
+    for name,dimensions in panels.items():
+        assert root+'items/'+name+'.json' in paths
+        png=z.read(root+'textures/item/'+name+'.png')
+        assert png.startswith(bytes.fromhex('89504e470d0a1a0a')),name
+        w,h=dimensions
+        assert struct.unpack('>IIBB',png[16:26])==(w,h,8,2),name
+        pixels=zlib.decompress(png[41:])
+        assert len(pixels)==(w*3+1)*h and pixels[::w*3+1]==bytes(h),name
     for suffix,w,h in [('',15,15),('_attack_indicator_background',16,4),
                        ('_attack_indicator_progress',16,4),('_attack_indicator_full',16,16)]:
         png=z.read('assets/minecraft/textures/gui/sprites/hud/crosshair'+suffix+'.png')

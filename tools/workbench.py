@@ -41,29 +41,119 @@ def accessories(spec,box):
             mag('rubber',side*(w/2-.35),-.98,0,.57,1.27,1)
         mag('rubber',0,-1.6,0,w-.12,.4,1)
 
+# UI dimensions are in the same 544 x 288 space as Workbench.java.
+INK='0b1923'
+WHITE='ecf7fc'
+MINT='67f3cd'
+GOLD='ffbf70'
+SLATE='a1baca'
+
+class Surface:
+    def __init__(self,w,h,color):
+        self.w,self.h=w*2,h*2
+        self.rows=[bytearray(bytes.fromhex(color)*self.w) for _ in range(self.h)]
+
+    def rect(self,x,y,w,h,color,r=0):
+        left,top,width,height=(round(v*2) for v in (x,y,w,h))
+        radius=round(r*2)
+        rgb=bytes.fromhex(color)
+        for j in range(height):
+            a=max(0,radius-.5-min(j,height-1-j))
+            pad=round(radius-math.sqrt(radius*radius-a*a))
+            self.rows[top+j][3*(left+pad):3*(left+width-pad)]=rgb*(width-2*pad)
+
+    def stroke(self,x,y,u,v,color,thick=1):
+        n=round(2*max(abs(x-u),abs(y-v)))
+        for i in range(n+1):
+            self.rect(x+(u-x)*i/n,y+(v-y)*i/n,thick,thick,color)
+
+    def mouse(self,x,y,button,ink,fill):
+        self.rect(x,y,13,20,ink,5)
+        self.rect(x+1,y+1,11,18,fill,4)
+        self.rect(x+1,y+8,11,1,ink)
+        self.rect(x+6,y+1,1,7,ink)
+        if button=='wheel':
+            self.rect(x+5,y+2,3,6,MINT,1)
+            for sign in [-1,1]:
+                mid=y+10+sign*13
+                self.stroke(x+3,mid-sign*3,x+6,mid,MINT)
+                self.stroke(x+6,mid,x+9,mid-sign*3,MINT)
+        else:
+            self.rect(x+(1 if button=='left' else 7),y+1,5,7,ink,2)
+
+    def badge(self,x,y,status,fg,bg):
+        if status=='on':
+            self.rect(x,y,14,14,fg,7)
+            self.stroke(x+2.5,y+6,x+5.5,y+9,bg,1.5)
+            self.stroke(x+5.5,y+9,x+10.5,y+4,bg,1.5)
+        elif status=='off':
+            self.rect(x,y,14,14,fg,7)
+            self.rect(x+1.5,y+1.5,11,11,bg,6)
+            self.rect(x+4,y+6,6,1.5,fg)
+        else:
+            self.rect(x+3,y,8,10,fg,4)
+            self.rect(x+4.5,y+1.5,5,8,bg,3)
+            self.rect(x+1,y+6,12,9,fg,2)
+            self.rect(x+6,y+9,2,3,bg)
+
+    def save(self,name,resource,write):
+        assert all(len(row)==self.w*3 for row in self.rows)
+        header=struct.pack('>IIBBBBB',self.w,self.h,8,2,0,0,0)
+        raw=b''.join(b'\0'+row for row in self.rows)
+        resource('textures/item/'+name+'.png',b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
+                 chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b''))
+        face=dict(uv=[0,0,16,16],texture='#board')
+        write('models/'+name+'.json',dict(textures=dict(board='kestrel:item/'+name,particle='#board'),
+              elements=[{'from':[0,0,7.99],'to':[16,16,8.01],'shade':False,'light_emission':15,
+                         'faces':dict(north=face,south=face)}]))
+        write('items/'+name+'.json',dict(model=dict(type='minecraft:model',model='kestrel:'+name)))
+
 def panel(resource,write):
-    width,height=1088,576
-    image=bytearray()
-    for y in range(height):
-        image.append(0)
-        for x in range(width):
-            i,j=x//2,y//2
-            c=(13,26,37)
-            if 8<=i<358 and 40<=j<248:
-                v=max(0,1-math.hypot((i-183)/200,(j-144)/130))
-                g=8 if i%20==3 or j%20==4 else 0
-                c=tuple(int(a+v*b+g) for a,b in zip((23,42,55),(18,26,30)))
-            if 366<=i<536 and 40<=j<248: c=(24,43,56)
-            if 373<=i<529 and j in (112,202): c=(63,90,105)
-            if j in (32,255) or i in (0,543) or j in (0,287): c=(68,98,112)
-            if (11<=i<15 and 10<=j<24) or (8<=i<45 and j==40): c=(97,244,204)
-            image.extend(c)
-    header=struct.pack('>IIBBBBB',width,height,8,2,0,0,0)
-    resource('textures/item/workbench.png',b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',header)+
-             chunk(b'IDAT',zlib.compress(image,9))+chunk(b'IEND',b''))
-    key='kestrel:item/workbench'
-    face=dict(uv=[0,0,16,16],texture='#board')
-    write('models/workbench.json',dict(textures=dict(board=key,particle='#board'),
-          elements=[{'from':[0,0,7.99],'to':[16,16,8.01],'shade':False,'light_emission':15,
-                     'faces':dict(north=face,south=face)}]))
-    write('items/workbench.json',dict(model=dict(type='minecraft:model',model='kestrel:workbench')))
+    board=Surface(544,288,INK)
+    for y in range(40,244):
+        for x in range(8,358):
+            v=max(0,1-math.hypot((x-183)/207,(y-144)/126))
+            grid=6 if x%20==3 or y%20==4 else 0
+            color=bytes(int(a+v*b+grid) for a,b in zip((20,39,52),(17,26,32)))
+            for line in (2*y,2*y+1): board.rows[line][6*x:6*x+6]=color*2
+    board.rect(366,40,170,204,'162b3a',4)
+    board.rect(376,107,150,1,'355161')
+    board.rect(450,117,1,18,'405e70')
+    board.rect(376,79,150,22,'0f212e',3)
+    board.rect(0,32,544,1,'304959')
+    board.rect(0,251,544,1,'304959')
+    board.rect(12,9,3,15,MINT)
+    board.rect(193,9,1,15,'405e70')
+    board.rect(363,9,1,15,'405e70')
+    # Footer is an input map. The raised key is paired with its immediate action.
+    board.mouse(25,260,'wheel',WHITE,INK)
+    board.rect(176,259,23,22,SLATE,4)
+    board.rect(177,260,21,19,'233a4c',3)
+    board.mouse(390,260,'right',WHITE,INK)
+    board.rect(153,262,1,16,'355161')
+    board.rect(364,262,1,16,'355161')
+    board.save('workbench',resource,write)
+    board.rect(20,253,22,34,INK)
+    board.save('workbench_single',resource,write)
+    for status,fg,bg in [('on',MINT,'113d3a'),('off',SLATE,'162735'),('locked',SLATE,'172431')]:
+        for active in (False,True):
+            tile=Surface(144,32,bg)
+            tile.rect(0,0,144,32,WHITE if active else ('38826e' if status=='on' else '415d70'),3)
+            edge=2 if active else 1
+            tile.rect(edge,edge,144-edge*2,32-edge*2,bg,2)
+            if active:
+                tile.rect(2,2,3,28,WHITE)
+                for i in range(5): tile.rect(5+i,11+i,1,10-i*2,WHITE)
+            tile.badge(14,9,status,fg,bg)
+            tile.rect(94,9,1,14,'426071')
+            tile.save('bench_'+status+('_focus' if active else ''),resource,write)
+        fill=GOLD if status=='on' else MINT if status=='off' else '334c5d'
+        control=Surface(152,32,'162b3a')
+        control.rect(0,0,152,32,fill,4)
+        if status=='locked': control.badge(10,9,status,WHITE,fill)
+        else: control.mouse(10,6,'left',INK,fill)
+        control.save('bench_action_'+status,resource,write)
+    strip=Surface(144,24,'4b341d')
+    strip.rect(0,0,3,24,GOLD)
+    strip.rect(141,0,3,24,GOLD)
+    strip.save('bench_trial',resource,write)
