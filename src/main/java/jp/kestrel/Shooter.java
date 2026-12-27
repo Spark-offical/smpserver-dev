@@ -37,7 +37,7 @@ final class Shooter {
     private int ammo, shots, hits, criticals, burst, cooldown, indicator, flash, clock;
     private int reload=-1, inspect=-1, pose=-1, scopeUntil, lastShot=-100;
     private int ignoreSwingUntil;
-    private boolean zoomed;
+    private boolean zoomed, packReady;
     private float returnPitch, returnYaw, preShotPitch;
     private final MiningInput input;
     private static final NamespacedKey SCOPE=new NamespacedKey("kestrel","scope");
@@ -72,7 +72,7 @@ final class Shooter {
         if (!keep.isEmpty()) { player.sendMessage("装備用にあと"+keep.size()+"枠空けてください。"); return; }
         for (Weapon w:Weapon.ALL) {
             magazines[w.ordinal()]=w.capacity;
-            storage[w.ordinal()]=Kit.gun(w);
+            storage[w.ordinal()]=Kit.gun(w,packReady);
         }
         Arrays.fill(readyAt,0);
         inv.setStorageContents(storage);
@@ -91,7 +91,18 @@ final class Shooter {
 
     void panel(String option) { deck.configure(option); }
     void configureBar(String option) { bar.configure(option,weapon,clock); }
-    void showBar() { bar.packLoaded(weapon,clock); }
+    void packReady(boolean loaded) {
+        // Never ask a client without the texture to draw a full-screen image.
+        packReady=loaded;
+        var inventory=player.getInventory();
+        for (Weapon w:Weapon.ALL) {
+            ItemStack gun=inventory.getItem(w.ordinal());
+            if (!Kit.isGun(gun)) continue;
+            Kit.setPose(gun,w,w==weapon?pose:0,loaded);
+            inventory.setItem(w.ordinal(),gun);
+        }
+        if (loaded) bar.packLoaded(weapon,clock);
+    }
 
     private void sound(String id, float volume, float pitch) {
         player.playSound(player.getEyeLocation(),"kestrel:"+id,SoundCategory.PLAYERS,volume,pitch);
@@ -101,7 +112,7 @@ final class Shooter {
         if (pose==frame) return;
         ItemStack gun=player.getInventory().getItemInMainHand();
         if (!Kit.isGun(gun)) return;
-        Kit.setPose(gun,frame);
+        Kit.setPose(gun,weapon,frame,packReady);
         player.getInventory().setItemInMainHand(gun);
         pose=frame;
     }
@@ -426,6 +437,7 @@ final class Shooter {
     }
     void close() {
         release();
+        if (packReady) packReady(false);
         bar.close();
         deck.close();
         for (Casing c:cases) c.entity.remove();

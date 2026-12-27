@@ -31,33 +31,31 @@ with zipfile.ZipFile(pack) as z:
             else: visit(v)
     for path in paths:
         if path.endswith('.json'): visit(json.loads(z.read(path)))
+    for name in ['ads','scope',*(weapon.name.lower() for weapon in WEAPONS)]:
+        png=z.read(root+'textures/reticle/'+name+'.png')
+        width,height=struct.unpack('>II',png[16:24])
+        pixels=zlib.decompress(png[41:])
+        stride=1+width*4
+        assert len(pixels)==stride*height
+        # A symmetric two-by-two centre stays at the exact normalized midpoint.
+        gold=bytes.fromhex('ffe89eff')
+        assert pixels.count(gold)==4
+        for row in (height//2-1,height//2):
+            start=row*stride+1+4*(width//2-1)
+            assert pixels[start:start+8]==gold*2
     for weapon in WEAPONS:
         for suffix in ('','_held'):
             item=root+'items/'+weapon.name.lower()+suffix+'.json'
             tree=json.loads(z.read(item))['model']
-            outside=tree if suffix else tree['fallback']
-            assert not any(s in str(outside) for s in ('_dot','/dot','hip_reticle'))
+            assert not any(s in str(tree) for s in ('_dot','/dot','hip_reticle'))
             if suffix: continue
             entries=tree['cases'][0]['model']['entries']
             assert [i['threshold'] for i in entries]==[*range(8),*range(10,46),*range(50,96),*range(100,110)]
             assert 'flash' not in str(entries[4]['model']['on_true'])
             for entry in entries:
                 view=entry['model']
-                if 10<=entry['threshold']<96:
-                    assert 'hip_reticle' not in str(view) and '_dot' not in str(view)
-                    continue
+                if 10<=entry['threshold']<96: continue
                 assert view['keybind']=='key.use'
-                for state,kind in [('on_true','dot'),('on_false','hip_reticle')]:
-                    models=[m['model'] for m in view[state]['models']
-                            if m['model'].endswith(('_dot','_hip_reticle'))]
-                    assert len(models)==1 and models[0].endswith('_'+kind)
-                    sprite=json.loads(z.read(root+'models/'+models[0].split(':')[1]+'.json'))
-                    for hand in ('firstperson_righthand','firstperson_lefthand'):
-                        tr=sprite['display'][hand]
-                        x,y,_=tr['translation']
-                        sight=weapon.sight if kind=='dot' else 0
-                        assert tr['rotation']==[0,0,0] and x==-8.96
-                        assert abs(y+sight*tr['scale'][1]-8.32)<.0001
     for name in ('arsenal','hud'):
         providers=json.loads(z.read(root+'font/'+name+'.json'))['providers']
         for font in providers:

@@ -15,7 +15,7 @@ java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 def generatedPack = layout.buildDirectory.file('generated/arsenal.zip')
 tasks.register('rangeModels', Exec) {
-    inputs.files('tools/model.py','tools/shapes.py','tools/cards.py','tools/hud_font.py')
+    inputs.files('tools/model.py','tools/shapes.py','tools/cards.py','tools/hud_font.py','tools/reticle.py')
     outputs.file(generatedPack)
     commandLine 'python', 'tools/model.py'
 }

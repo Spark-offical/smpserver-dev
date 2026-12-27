@@ -105,15 +105,18 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (!LocalPack.PACK_ID.equals(e.getID())) return;
         Player p = e.getPlayer();
         getLogger().info("Range pack / " + p.getName() + " / " + e.getStatus());
+        Shooter shooter=users.get(p.getUniqueId());
         switch (e.getStatus()) {
             case SUCCESSFULLY_LOADED -> {
                 p.sendMessage(Component.text("●  装備完了",NamedTextColor.AQUA));
-                Shooter shooter=users.get(p.getUniqueId());
-                if (shooter!=null) shooter.showBar();
+                if (shooter!=null) shooter.packReady(true);
             }
-            case DECLINED -> p.sendMessage(Component.text("サーバーリソースパックを「有効」にして入り直してください。",NamedTextColor.GOLD));
-            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD ->
-                p.sendMessage(Component.text("専用リソパを読み込めませんでした。/range pack で再取得できます。",NamedTextColor.GOLD));
+            case DECLINED, FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD, DISCARDED -> {
+                if (shooter!=null) shooter.packReady(false);
+                if (e.getStatus()==PlayerResourcePackStatusEvent.Status.DECLINED)
+                    p.sendMessage(Component.text("サーバーリソースパックを「有効」にして入り直してください。",NamedTextColor.GOLD));
+                else p.sendMessage(Component.text("専用リソパを読み込めませんでした。/range pack で再取得できます。",NamedTextColor.GOLD));
+            }
             default -> {}
         }
     }

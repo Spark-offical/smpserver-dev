@@ -21,27 +21,7 @@ WEAPONS=[
     Style('G17','HG',5.4,6.4,2.25,.82,.58,1.45),
 ]
 
-def hip_reticle(p,b):
-    # Narrow luminous strokes over a dark keyline, projected by the item itself.
-    def mark(x,y,w,h,angle=0,color='ice'):
-        b('void',x,y,0,w+.026,h+.026,.008,rz=angle,part='hip_reticle')
-        b(color,x,y,.012,w,h,.008,rz=angle,part='hip_reticle',lit=15)
-    mark(0,0,.045,.045,color='glow')
-    if p.tag=='SG':
-        for angle in range(0,360,45):
-            a=math.radians(angle)
-            mark(.42*math.cos(a),.42*math.sin(a),.026,.19,angle)
-    else:
-        gap={'AR':.16,'SMG':.12,'SR':.24,'LMG':.20,'HG':.105}[p.tag]
-        for s in (-1,1):
-            mark(s*(gap+.06),0,.12,.025)
-        if p.tag!='SR':
-            mark(0,-gap-.06,.025,.12)
-        if p.tag in ('AR','SMG','LMG'):
-            mark(0,gap+.06,.025,.12)
-
 def design(p,b,tube):
-    hip_reticle(p,b)
     n=p.name
     def sides(col,x,y,z,w,h,d,**kw):
         for sign in (-1,1): b(col,x*sign,y,z,w,h,d,**kw)
@@ -80,9 +60,6 @@ def design(p,b,tube):
             b('blue',0,y,z+j*.65,2.46,.24,.40)
             b('steel',0,y+.14,z+j*.65,2.14,.09,.36)
 
-    # The sight line and grip pivot are shared with the animation system.
-    b('glow',0,p.sight,2.55,.079,.079,.05,part='dot',lit=15)
-    for s in (-1,1): b('ice',s*.30,p.sight,2.55,.20,.038,.04,part='dot',lit=15)
     grip='grain' if n=='AKM' else 'rubber'
     b(grip,0,-4.0,4.13,2.24,5.96,2.82,rx=-14)
     for j in range(6):
@@ -183,9 +160,6 @@ def design(p,b,tube):
         b('steel',0,6.06,-1.84,1.83,1.27,1.95)
         b('steel',2.08,4,-1.84,1.21,1.74,1.74)
         for i in range(6): b('light',-.71+i*.28,6.33,-.84,.09,.27,.04)
-        for s in (-1,1):
-            b('void',s*.94,4,2.91,1.12,.028,.04,part='dot')
-            b('void',0,4+s*.94,2.91,.028,1.12,.04,part='dot')
     elif n=='M249':
         b('steel',0,0,0,4.2,3.84,13.5)
         b('olive',0,1.92,-.12,4.06,.76,12.36)

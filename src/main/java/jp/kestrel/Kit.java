@@ -2,6 +2,7 @@ package jp.kestrel;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.CustomModelData;
+import io.papermc.paper.datacomponent.item.Equippable;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import io.papermc.paper.datacomponent.item.ItemAdventurePredicate;
 import io.papermc.paper.datacomponent.item.TooltipDisplay;
@@ -19,6 +20,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.Material;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
@@ -29,7 +31,7 @@ final class Kit {
     private static final Key LEGACY = Key.key("kestrel:k9");
     private Kit() {}
 
-    static ItemStack gun(Weapon weapon) {
+    static ItemStack gun(Weapon weapon, boolean packReady) {
         // Only a light item can select the invisible zero-light input block.
         var result = ItemStack.of(Material.LIGHT);
         var lightOnly = BlockPredicate.predicate()
@@ -49,7 +51,7 @@ final class Kit {
         // Keep the item passive. A continuous vanilla use action suppresses left clicks.
         result.setData(DataComponentTypes.SWING_ANIMATION,
             SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).duration(1).build());
-        setPose(result, 0);
+        setPose(result, weapon, 0, packReady);
         return result;
     }
 
@@ -61,15 +63,29 @@ final class Kit {
         return false;
     }
 
-    static void setPose(ItemStack item, int pose) {
+    static void setPose(ItemStack item, Weapon weapon, int pose, boolean packReady) {
         item.setData(DataComponentTypes.CUSTOM_MODEL_DATA, CustomModelData.customModelData().addFloat(pose).build());
+        // First-person camera overlays are drawn in screen space after the
+        // hand pass. No player motion, item transform or view bob enters here.
+        if (!packReady || (pose>=10 && pose<96)) {
+            item.unsetData(DataComponentTypes.EQUIPPABLE);
+            return;
+        }
+        boolean ads=pose==1 || (pose>=4 && (pose&1)==1);
+        String sight=ads ? (weapon==Weapon.AWP?"scope":"ads") : weapon.model.value();
+        Key overlay=Key.key("kestrel","reticle/"+sight);
+        var previous=item.getData(DataComponentTypes.EQUIPPABLE);
+        if (previous!=null && overlay.equals(previous.cameraOverlay())) return;
+        item.setData(DataComponentTypes.EQUIPPABLE,Equippable.equippable(EquipmentSlot.HAND)
+                .cameraOverlay(overlay).equipSound(Key.key("minecraft:intentionally_empty"))
+                .swappable(false).dispensable(false).damageOnHurt(false).build());
     }
 
     static ItemDisplay exhibit(Location center) {
         return center.getWorld().spawn(center, ItemDisplay.class, d -> {
             d.setPersistent(false);
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-            d.setItemStack(gun(Weapon.AKM));
+            d.setItemStack(gun(Weapon.AKM,false));
             d.setBrightness(new Display.Brightness(15, 15));
             d.setTransformationMatrix(new Matrix4f().scale(1.28f));
         });
