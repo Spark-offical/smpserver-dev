@@ -2,6 +2,7 @@
 from pathlib import Path
 from contextlib import closing
 import hashlib, shutil, socket, subprocess, sys, time
+from discord_notify import Status
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "server"
@@ -42,11 +43,13 @@ def start():
     if not (SERVER/"plugins/Kestrel.jar").is_file():
         sys.exit("Build the plugin with gradlew.bat build first.")
     STOP.unlink(missing_ok=True)
+    status=Status()
     print("KESTREL / ARSENAL   |   Java 1.21.11   |   127.0.0.1   |   Use Stop.cmd to save and exit.",flush=True)
     proc=subprocess.Popen(["java","-Xms512M","-Xmx2G","-Dkestrel.range=true","-Dfile.encoding=UTF-8",
                            "-Dterminal.jline=false","-jar","paper.jar","--nogui"],cwd=SERVER,
                           stdin=subprocess.PIPE, creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
     PID.write_text(str(proc.pid))
+    status.start()
     try:
         while proc.poll() is None and not STOP.exists():
             time.sleep(.4)
@@ -59,6 +62,7 @@ def start():
             proc.wait()
         STOP.unlink(missing_ok=True)
         PID.unlink(missing_ok=True)
+        status.finish()
     sys.exit(proc.returncode)
 
 if __name__=="__main__":
