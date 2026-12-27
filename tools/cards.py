@@ -36,8 +36,7 @@ def silhouette(parts,tiles,colors):
     return pixels
 
 def draw_cards(models,tiles,colors,resource,write):
-    rows=[bytearray() for _ in range(H*6)]
-    chars=[['']*2 for _ in range(6)]
+    idle,selected=[],[]
     for i,(spec,parts) in enumerate(models):
         pixels=silhouette(parts,tiles,colors)
         for active in [False,True]:
@@ -69,20 +68,32 @@ def draw_cards(models,tiles,colors,resource,write):
             text(8,9,spec.tag,accent)
             text(93,9,'0'+str(i+1),accent)
             text(56-3*len(spec.name),56,spec.name,white)
-            index=i+6*active
-            chars[index//2][index%2]=chr(0xe100+index)
-            for y,row in enumerate(img):
-                dest=rows[(index//2)*H+y]
-                if not dest: dest.extend(bytes(2*W*4))
-                x=index%2*W*4
-                dest[x:x+W*4]=bytes(k for px in row for k in px)
-    # Keep each atlas within 256px. The native action bar centres the full run.
-    header=struct.pack('>IIBBBBB',W*2,H*3,8,6,0,0,0)
+            (selected if active else idle).append([bytes(k for px in row for k in px) for row in img])
+
     providers=[]
-    for start,name,height in [(0,'arsenal',32),(3,'selected',40)]:
-        raster=b''.join(bytes([0])+row for row in rows[start*H:(start+3)*H])
+    def atlas(name,code,height,cards):
+        # Two columns, three rows. Minecraft centres the run by glyph advances.
+        width=len(cards[0][0])//4
+        header=struct.pack('>IIBBBBB',width*2,H*3,8,6,0,0,0)
+        raster=b''.join(b'\0'+a+b for i in (0,2,4) for a,b in zip(cards[i],cards[i+1]))
         png=bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(raster))+chunk(b'IEND',b'')
         resource('textures/font/'+name+'.png',png)
         providers.append(dict(type='bitmap',file='kestrel:font/'+name+'.png',
-            height=height,ascent=height//2+8,chars=[''.join(row) for row in chars[start:start+3]]))
+            height=height,ascent=height//2+8,chars=[chr(code+i)+chr(code+i+1) for i in (0,2,4)]))
+
+    atlas('arsenal',0xe100,32,idle)
+    atlas('selected',0xe106,40,selected)
+    # Each phase has six variants per role. Crop the outer cards to a combined
+    # advance of 51 (including the one-pixel spacing added by each glyph).
+    for p in range(1,16):
+        code=0xe110+(p-1)*18
+        right=round(51*p/16)
+        for k,advance in enumerate((51-right,right)):
+            width=round((advance-1)*H/32)
+            crop=slice(0,4*width) if k else slice(-4*width,None)
+            atlas(f'edge_{p}_{k}',code+k*6,32,[[row[crop] for row in img] for img in idle])
+        # Complementary heights keep the centre pair at a constant total width.
+        blend=[[bytes((x*(16-p)+y*p+8)//16 for x,y in zip(a,b))
+                for a,b in zip(off,on)] for off,on in zip(idle,selected)]
+        atlas(f'focus_{p}',code+12,32+2*round(p/4),blend)
     write('font/arsenal.json',dict(providers=providers))

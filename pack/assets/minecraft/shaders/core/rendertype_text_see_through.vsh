@@ -16,14 +16,20 @@ void main() {
     int corner = gl_VertexID & 3;
     vec2 uv = vec2(corner >= 2 ? 1.0 : 0.0, (corner == 1 || corner == 2) ? 1.0 : 0.0);
     float aspect = abs(ProjMat[1][1] / ProjMat[0][0]);
-    if (tag.r==201 && tag.b==241 && tag.g<5 && abs(ProjMat[3][3])<0.9) {
-        int index = tag.g-2;
+    if (tag.r==201 && tag.b==241 && tag.g<96 && abs(ProjMat[3][3])<0.9) {
+        int index = tag.g / 16;
+        float phase = float(tag.g % 16) / 16.0;
         float unit = min(2.0 / 740.0, 2.0 * aspect / 850.0);
-        float center = float(index)*118.0 + sign(float(index))*17.0;
-        vec2 extent = vec2(112.0,72.0) * (index==0 ? 1.27 : 1.0);
+        float offset = float(index-2) - phase;
+        float center = offset*118.0 + clamp(offset,-1.0,1.0)*17.0;
+        vec2 extent = vec2(112.0,72.0) * (1.0 + 0.27*max(0.0,1.0-abs(offset)));
+        if (index==0 || index==5) {
+            extent.x = 118.0 * (index==0 ? 1.0-phase : phase) - 6.0;
+            center = sign(offset) * (309.0-extent.x*0.5);
+        }
         vec2 card = (uv - 0.5) * extent + vec2(center,0);
         gl_Position = vec4(vec2(0,-0.52) + card*vec2(unit/aspect,-unit),-0.98,1);
-        vertexColor = vec4(1,1,1,abs(index)==2 ? 0.86 : 1.0);
+        vertexColor = vec4(1,1,1,1.0-0.14*smoothstep(1.0,2.0,abs(offset)));
         return;
     }
     int style = tag.r - 221;

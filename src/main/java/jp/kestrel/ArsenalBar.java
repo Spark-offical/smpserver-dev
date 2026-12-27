@@ -13,6 +13,7 @@ import org.joml.Vector3f;
 /** Five cards centred on the selected slot, visible only to the owner. */
 final class ArsenalBar {
     private static final Key FONT=Key.key("kestrel","arsenal");
+    private static final int STEP=16;
     private final Kestrel plugin;
     private final Player owner;
     private TextDisplay display;
@@ -21,6 +22,7 @@ final class ArsenalBar {
     private Mode mode=Mode.AUTO;
     private boolean loaded;
     private Component overlay;
+    private int position, target;
 
     ArsenalBar(Kestrel plugin,Player owner) {
         this.plugin=plugin;
@@ -52,25 +54,71 @@ final class ArsenalBar {
 
     void show(Weapon current,int clock) {
         hideAt=clock+70;
+        position=target=current.ordinal()*STEP;
+        render();
+    }
+
+    void slide(Weapon from,Weapon to,int clock) {
+        if (!loaded) { show(to,clock); return; }
+        if (!visible()) show(from,clock);
+        hideAt=clock+70;
+        // Keep the in-flight position, including when reversing or wrapping.
+        int delta=to.ordinal()-from.ordinal();
+        int count=Weapon.ALL.length;
+        if (Math.abs(delta)>count/2) delta-=Integer.signum(delta)*count;
+        target+=delta*STEP;
+    }
+
+    private void advance() {
+        int distance=Math.abs(target-position);
+        // One notch takes seven ticks. Catch up faster on successive inputs.
+        int speed=distance>STEP ? (distance+3)/4 :
+                distance==STEP ? 2 : distance>=12 ? 3 : distance>=8 ? 4 :
+                distance>=5 ? 3 : distance>=3 ? 2 : 1;
+        position+=Integer.signum(target-position)*speed;
+        if (position==target) position=target=Math.floorMod(target,STEP*Weapon.ALL.length);
+        render();
+    }
+
+    // The font in tools/cards.py provides a clipped left/right pair and a
+    // partially highlighted card for each sixteenth of a step.
+    private static char glyph(int index,int phase,int weapon) {
+        int code=0xe100;
+        if (phase==0) {
+            if (index==2) code+=6;
+        } else {
+            int base=0xe110+(phase-1)*18;
+            code=switch(index) {
+                case 0 -> base;
+                case 5 -> base+6;
+                case 2 -> 0xe110+(STEP-phase-1)*18+12;
+                case 3 -> base+12;
+                default -> code;
+            };
+        }
+        return (char)(code+weapon);
+    }
+
+    private void render() {
+        int phase=Math.floorMod(position,STEP);
+        int first=Math.floorDiv(position,STEP)-2;
+        int count=phase==0?5:6;
+        var line=new StringBuilder();
+        for (int i=0;i<count;i++) {
+            Weapon w=Weapon.at(first+i);
+            if (loaded) line.append(glyph(i,phase,w.ordinal()));
+            else line.append(i==2?"  [ "+w+" ]  ":" "+w+" ");
+        }
         if (mode!=Mode.SCREEN || !loaded) {
             // Vanilla HUD rendering works even if a client replaces core shaders.
-            var line=new StringBuilder();
-            for(int i=-2;i<=2;i++) {
-                Weapon w=Weapon.at(current.ordinal()+i);
-                if (loaded) line.append((char)(0xe100+w.ordinal()+(i==0?Weapon.ALL.length:0)));
-                else line.append(i==0?"  [ "+w+" ]  ":" "+w+" ");
-            }
             overlay=Component.text(line.toString());
             if (loaded) overlay=overlay.font(FONT);
             owner.sendActionBar(overlay);
             return;
         }
         var glyphs=Component.text().font(FONT);
-        for(int i=0;i<5;i++) {
-            int weapon=Weapon.at(current.ordinal()+i-2).ordinal();
-            // PUA rows contain idle and active artwork in Weapon order.
-            char glyph=(char)(0xe100+weapon+(i==2?Weapon.ALL.length:0));
-            glyphs.append(Component.text(String.valueOf(glyph),TextColor.color(201,i,241)));
+        for(int i=0;i<count;i++) {
+            glyphs.append(Component.text(String.valueOf(line.charAt(i)),TextColor.color(201,i*STEP+phase,241)));
         }
         if (display==null || !display.isValid()) {
             owner.sendActionBar(Component.empty());
@@ -93,6 +141,7 @@ final class ArsenalBar {
     void tick(int clock) {
         if (!visible()) return;
         if (mode==Mode.AUTO && clock>=hideAt) close();
+        else if (position!=target) advance();
         else if (clock%15==0 && overlay!=null) owner.sendActionBar(overlay);
         else if (clock%10==0 && display!=null && display.getLocation().distanceSquared(owner.getLocation())>64)
             display.teleport(owner.getEyeLocation());

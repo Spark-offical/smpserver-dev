@@ -36,7 +36,18 @@ with zipfile.ZipFile(pack) as z:
         for font in providers:
             assert root+'textures/'+font['file'].split(':')[1] in paths
         chars=''.join(row for font in providers for row in font['chars'])
-        if name=='arsenal': assert [font['height'] for font in providers]==[32,40]
-        if name=='arsenal': assert list(map(ord,chars))==list(range(0xe100,0xe10c))
+        if name=='arsenal':
+            assert [font['height'] for font in providers[:2]]==[32,40]
+            assert list(map(ord,chars))==[*range(0xe100,0xe10c),*range(0xe110,0xe110+15*18)]
+            # Each animated run must have the same GUI width as the idle run.
+            def advance(font):
+                png=z.read(root+'textures/'+font['file'].split(':')[1])
+                width=int.from_bytes(png[16:20],'big')//2
+                return int(width*font['height']/72+0.5)+1
+            idle,active,*phases=map(advance,providers)
+            for i in range(15):
+                left,right,focus=phases[i*3:i*3+3]
+                assert left+right==idle
+                assert focus+phases[(14-i)*3+2]==idle+active
         else: assert set(''.join(w.name for w in WEAPONS)+'BOLTPUMPSEMIAUTORELOAD')<=set(chars)
     print('OK: six weapons, observer models, 600 poses, HUD, carousel and embedded ZIP')

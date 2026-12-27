@@ -149,7 +149,8 @@ final class Shooter {
     }
 
     void switchSlot(Weapon next) {
-        if (weapon==next) { showBar(); return; }
+        if (weapon==next) { bar.show(weapon,clock); return; }
+        bar.slide(weapon,next,clock);
         magazines[weapon.ordinal()]=ammo;
         readyAt[weapon.ordinal()]=clock+cooldown;
         pose(0);
@@ -161,7 +162,6 @@ final class Shooter {
         reload=inspect=-1;
         pose=indicator=0;
         ignoreSwingUntil=clock+1;
-        bar.show(weapon,clock);
         sound("in",.28f,1.45f);
     }
 
