@@ -63,6 +63,7 @@ final class Shooter {
     void closeBench() {
         if (!editing()) return;
         var current=workbench;
+        if (phoneOpen()) player.clearActiveItem();
         workbench=null;
         current.close();
         release();
@@ -198,6 +199,7 @@ final class Shooter {
     // Passive use repeats every four client ticks. The pack reads key.use directly
     // for immediate sight release; this short lease drives server-side accuracy and zoom.
     void scopePulse() {
+        if (phoneOpen()) return;
         if (editing()) {
             if (workbench.back()) closeBench();
             return;
@@ -312,6 +314,10 @@ final class Shooter {
             else {
                 if (phoneOpen() && player.isSneaking()) player.setSneaking(false);
                 workbench.tick();
+                if (workbench instanceof PhonePanel panel && panel.takeBack()) {
+                    if (panel.back()) closeBench();
+                    return;
+                }
                 // Use the same main-thread click guards as arm swings and item use.
                 var button=workbench.hud.pollClick();
                 if (button==PanelInput.Button.LEFT) swing();

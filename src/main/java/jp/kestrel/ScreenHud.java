@@ -31,6 +31,7 @@ final class ScreenHud {
     private boolean visible;
     private boolean fixed;
     private PanelInput input;
+    final PhoneLook phoneLook;
     private float slide;
     boolean smoothPointer;
 
@@ -51,6 +52,7 @@ final class ScreenHud {
 
     private ScreenHud(Player owner,float side,float top,float depth,int fov,boolean handheld) {
         this.handheld=handheld;
+        phoneLook=handheld?new PhoneLook(owner.getYaw(),owner.getPitch()):null;
         this.owner=(CraftPlayer)owner;
         this.side=side;
         this.top=top;
@@ -170,7 +172,7 @@ final class ScreenHud {
                     parts.stream().mapToInt(p->p.entity.getId())).toArray();
             packets.add(passengers(anchor.getId(),ids));
             if (centered || handheld)
-                input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId());
+                input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId(),phoneLook);
             if (centered) {
                 packets.add(new ClientboundSetCameraPacket(camera));
                 if (Math.abs(opening.getPitch())>40)

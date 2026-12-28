@@ -48,6 +48,10 @@ final class BenchPointer {
         if (dx< -180) dx+=360;
         yaw=nextYaw;
         pitch=nextPitch;
+        return shift(dx,dy,width,height);
+    }
+
+    boolean shift(float dx,float dy,int width,int height) {
         if (Math.abs(dx)+Math.abs(dy)<.001f) return false;
         // Reduce gain only for tiny adjustments. Keep fractional movement and direction.
         double t=precision?Math.min(1,Math.hypot(dx,dy)*speed/12):1;

@@ -203,6 +203,11 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (e.getHand()==EquipmentSlot.HAND) s.scopePulse();
     }
 
+    @EventHandler public void preventPhoneConsumption(PlayerItemConsumeEvent e) {
+        var s=users.get(e.getPlayer().getUniqueId());
+        if (s!=null && s.phoneOpen() && Kit.isGun(e.getItem())) e.setCancelled(true);
+    }
+
     @EventHandler public void phoneAttack(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
         if (!(e.getDamager() instanceof Player player)) return;
         var s=users.get(player.getUniqueId());
@@ -214,6 +219,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
         e.setUseInteractedBlock(Event.Result.DENY);
+        if (s.phoneOpen()) {
+            e.setUseItemInHand(Event.Result.ALLOW);
+            return;
+        }
         e.setUseItemInHand(Event.Result.DENY);
         s.scopePulse();
     }

@@ -19,7 +19,7 @@ import static org.bukkit.Material.*;
 /** The firing line looks north. The five faces and their hit tests share one layout. */
 public final class Range {
     private static final NamespacedKey BUILT = NamespacedKey.fromString("kestrel:range_01_built");
-    private static final String SIGN = "kestrel.range.sign";
+    static final String SIGN = "kestrel.range.sign";
     private static final int CENTRE = 81;
     private static final int[] SIDES = {-1, 1};
     private static final Material STEEL = POLISHED_DEEPSLATE;

@@ -69,7 +69,7 @@ tasks.register('checkPulse', JavaExec) {
 }
 tasks.register('checkCity', JavaExec) {
     dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath + fileTree('server/libraries') {
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath + fileTree('server/libraries') {
         include 'org/xerial/sqlite-jdbc/**/*.jar', 'org/slf4j/slf4j-api/**/*.jar'
     }
     mainClass = 'jp.kestrel.CityChecks'

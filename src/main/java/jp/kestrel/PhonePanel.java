@@ -4,12 +4,14 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
 import jp.kestrel.Handset.Contact;
 import java.util.UUID;
 import jp.kestrel.CityStore.*;
 import static jp.kestrel.CityStore.yen;
 import static jp.kestrel.CityStore.Action.*;
-import org.bukkit.Location;
 import static jp.kestrel.Handset.Preference.*;
 import org.bukkit.Sound;
 import org.bukkit.entity.ItemDisplay;
@@ -50,9 +52,13 @@ final class PhonePanel extends ScreenPanel {
     private List<Entry> entries=List.of();
     private List<Chat> messages=List.of();
     private final ItemDisplay[] bubbles=new ItemDisplay[4];
-    private final TextDisplay preview;
+    private final TextDisplay[] strips=new TextDisplay[PhonePhoto.STRIPS];
+    private CompletableFuture<Component[]> developing;
+    private byte[] displayed;
+    private int lastBase;
     private final ItemDisplay pager;
-    private final Location view;
+    private boolean tapBack,looking;
+    private int inactive;
     private final UUID me;
     private CityCamera camera;
     private Photo photo;
@@ -65,12 +71,14 @@ final class PhonePanel extends ScreenPanel {
         super(owner,ScreenHud.phone(owner,fov),false);
         this.phone=phone;
         me=owner.getUniqueId();
-        view=owner.getEyeLocation();
         phone.dialogs.attach(this);
         stats=new String[]{weapon+"   /   "+ammo,hits+" / "+shots,shots==0?"—":Math.round(100.0*hits/shots)+"%",String.valueOf(bull)};
         glass=image(X+80,Y+152,WIDTH,HEIGHT,0,null);
         for (int i=0;i<4;i++) bubbles[i]=image(X+80,Y+93+i*46,134,40,.4f,null);
-        preview=label(X+80,Y+154,.157f);
+        for (int i=0;i<strips.length;i++) {
+            strips[i]=label(X+80,Y+154,PhonePhoto.SCALE);
+            strips[i].setLineWidth(2048);
+        }
         pager=image(X+80,Y+269,134,30,.5f,null);
         focus=image(X+80,Y+152,42,48,1,null);
         badge=image(X+75,Y+251,12,12,1,null);
@@ -100,7 +108,7 @@ final class PhonePanel extends ScreenPanel {
         };
     }
 
-    private void place(TextDisplay t,int x,int y,float size) {
+    private void place(TextDisplay t,int x,float y,float size) {
         hud.resize(t,frame(X+x-272,144-Y-y-size*5,2,40*size,40*size,40*size));
     }
 
@@ -187,8 +195,7 @@ final class PhonePanel extends ScreenPanel {
         for (var bubble:bubbles) texture(bubble,null);
         for (var line:noteLines) write(line,"",INK);
         write(widget,"",WHITE);
-        place(preview,80,page==Page.CAMERA?160:151,.157f);
-        write(preview,"",WHITE);
+        byte[] image=null;
         write(title,switch (page) {
             case HOME -> "";
             case SEND -> "定型文を送信";
@@ -273,8 +280,8 @@ final class PhonePanel extends ScreenPanel {
             }
             case BANK, TARGET, CASH, CONFIRM, RECEIPT, HISTORY -> bank();
             case CAMERA -> {
-                if (snapshot!=null) preview.text(CityCamera.render(snapshot));
-                write(subtitle,camera!=null?"読み込み中…":"1×",GOLD);
+                image=snapshot;
+                write(subtitle,camera!=null?"読み込み中…":"右ドラッグで視点変更",GOLD);
             }
             case ALBUM, VIEW, CHECK_PHOTO -> {
                 if (page==Page.ALBUM) {
@@ -286,7 +293,7 @@ final class PhonePanel extends ScreenPanel {
                     row(3,attach?"会話に戻る":"カメラへ",attach?recipient.name():"撮影する");
                 } else {
                     write(subtitle,stamp(photo.time()),MINT);
-                    preview.text(CityCamera.render(photo.pixels()));
+                    image=photo.pixels();
                     if (page==Page.CHECK_PHOTO) {
                         row(2,recipient.name(),"この写真を送信");
                         row(3,"キャンセル",attach?"写真に戻る":"送信先に戻る");
@@ -319,7 +326,7 @@ final class PhonePanel extends ScreenPanel {
                 row(0,"スマホ","8   Shift + Q   /phone");
                 row(1,"マウス・ホイール","選択して左で決定");
                 row(2,"武器カスタム","Shift + F");
-                row(3,"右で戻る","F で閉じる");
+                row(3,"右ドラッグで視点","右で戻る  F で閉じる");
             }
             case SETTINGS -> {
                 row(0,"壁紙",phone.enabled(BAY)?"オーシャン":"サンセット");
@@ -333,9 +340,24 @@ final class PhonePanel extends ScreenPanel {
             hud.resize(bubbles[i],frame(X+28-272,144-Y-93-i*46,.4f,24,24,1));
             texture(bubbles[i],"phone_avatar");
         }
+        showImage(image);
         controls();
         texture(pager,paged()?"phone_pager":null);
         drawPointer();
+    }
+
+    private void showImage(byte[] image) {
+        int base=page==Page.CAMERA?160:151;
+        if (image!=null && lastBase!=base) {
+            lastBase=base;
+            for (int i=0;i<strips.length;i++)
+                place(strips[i],80,base-(strips.length-1-i)*PhonePhoto.ROWS*10*PhonePhoto.SCALE,PhonePhoto.SCALE);
+        }
+        if (Arrays.equals(displayed,image)) return;
+        if (developing!=null) developing.cancel(false);
+        for (var strip:strips) write(strip,"",WHITE);
+        displayed=image;
+        developing=image==null?null:CompletableFuture.supplyAsync(()->PhonePhoto.preview(image));
     }
 
     static String operation(Action kind) {
@@ -493,7 +515,7 @@ final class PhonePanel extends ScreenPanel {
     }
 
     private void drawPointer() {
-        if (age<OPEN) return;
+        if (age<OPEN || hud.phoneLook.looking()) return;
         hover=hit();
         texture(arrow,hover<0?"bench_pointer":"bench_pointer_hot");
         hud.pointer(arrow,X+pointer.x,Y+pointer.y);
@@ -503,7 +525,7 @@ final class PhonePanel extends ScreenPanel {
     }
 
     void scroll(int delta) {
-        if (age<OPEN || delta==0) return;
+        if (age<OPEN || delta==0 || hud.phoneLook.looking()) return;
         int pos=delta>0?-1:0;
         for (int i=0;i<buttons.size();i++) if (buttons.get(i).key==hover) pos=i;
         var b=buttons.get(Math.floorMod(pos+Integer.signum(delta),buttons.size()));
@@ -529,9 +551,7 @@ final class PhonePanel extends ScreenPanel {
         boolean reset=!pointer.mouse || next==Page.CONFIRM || next==Page.CHECK_PHOTO;
         if (reset) pointer.snap(80,60);
         if (page==Page.CAMERA) {
-            var eye=owner.getEyeLocation();
-            eye.setDirection(view.getDirection());
-            camera=new CityCamera(owner,eye);
+            camera=new CityCamera(owner,owner.getEyeLocation());
         }
         render();
         if (reset && page==Page.HOME) {
@@ -565,6 +585,7 @@ final class PhonePanel extends ScreenPanel {
     }
 
     @Override void close() {
+        if (developing!=null) developing.cancel(false);
         phone.dialogs.close();
         super.close();
     }
@@ -593,7 +614,7 @@ final class PhonePanel extends ScreenPanel {
     }
 
     Click confirm() {
-        if (age<OPEN || age<ignoreUntil || age-lastClick<5) return Click.NONE;
+        if (hud.phoneLook.looking() || age<OPEN || age<ignoreUntil || age-lastClick<5) return Click.NONE;
         lastClick=age;
         move();
         int i=hit();
@@ -668,6 +689,7 @@ final class PhonePanel extends ScreenPanel {
             case CAMERA -> {
                 if (i==1) { fromCamera=true; open(Page.ALBUM); }
                 else if (i==2) {
+                    snapshot=null;
                     camera=new CityCamera(owner,owner.getEyeLocation());
                     render();
                 } else if (!phone.startCamera()) status("少し待ってください");
@@ -717,12 +739,38 @@ final class PhonePanel extends ScreenPanel {
         return Click.NONE;
     }
 
+    boolean takeBack() {
+        boolean pending=tapBack;
+        tapBack=false;
+        return pending;
+    }
+
     private void move() {
-        if (moved(WIDTH,HEIGHT)) drawPointer();
+        var input=hud.phoneLook.take();
+        tapBack|=input.back();
+        if (input.looking()) {
+            if (!looking) {
+                texture(arrow,null);
+                texture(focus,null);
+            }
+            looking=true;
+            return;
+        }
+        if (input.changed() && page==Page.CAMERA) {
+            snapshot=null;
+            camera=new CityCamera(owner,owner.getEyeLocation());
+            render();
+        }
+        boolean moved=pointer.shift(input.dx(),input.dy(),WIDTH,HEIGHT);
+        if (looking || moved) drawPointer();
+        looking=false;
     }
 
     void tick() {
         age++;
+        // Recover if vanilla interrupted item use (inventory, focus loss or replacement).
+        if (!hud.phoneLook.looking() || owner.hasActiveItem()) inactive=0;
+        else if (++inactive>=7) hud.phoneLook.release(System.nanoTime());
         if (age<=OPEN) {
             float t=1-age/(float)OPEN;
             hud.slideFromBottom(360*t*t*t);
@@ -730,12 +778,28 @@ final class PhonePanel extends ScreenPanel {
         }
         move();
         if (camera!=null) {
-            byte[] pixels=camera.advance();
+            byte[] pixels;
+            try { pixels=camera.advance(); }
+            catch (java.util.concurrent.CompletionException error) {
+                camera=null;
+                phone.plugin.getLogger().log(java.util.logging.Level.WARNING,"Photo render failed",error);
+                render();
+                status("撮影できませんでした");
+                hud.tick();
+                return;
+            }
             if (pixels!=null) {
                 camera=null;
                 snapshot=pixels;
                 render();
             }
+        }
+        if (developing!=null && developing.isDone()) {
+            var done=developing;
+            developing=null;
+            var bands=done.isCompletedExceptionally()?null:done.getNow(null);
+            if (bands==null) status("写真を開けません");
+            else for (int i=0;i<strips.length;i++) strips[i].text(bands[i]);
         }
         if (age==statusUntil || phone.revision!=revision && switch (page) {
             case HOME, INBOX, THREAD, BANK, CASH, HISTORY, CONFIRM, RECEIPT -> true;

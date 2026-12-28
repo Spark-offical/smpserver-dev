@@ -3,6 +3,9 @@ package jp.kestrel;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.CustomModelData;
 import io.papermc.paper.datacomponent.item.Equippable;
+import io.papermc.paper.datacomponent.item.Consumable;
+import io.papermc.paper.datacomponent.item.UseEffects;
+import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
 import io.papermc.paper.datacomponent.item.ItemAdventurePredicate;
 import io.papermc.paper.datacomponent.item.TooltipDisplay;
@@ -86,6 +89,17 @@ final class Kit {
         var data=CustomModelData.customModelData().addFloat(pose);
         if (current!=null) data.addFlags(current.flags());
         item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
+        // A silent, non-animating use action gives the phone a real button-up packet.
+        if (pose==PHONE) {
+            item.setData(DataComponentTypes.CONSUMABLE,Consumable.consumable().consumeSeconds(3600)
+                    .animation(ItemUseAnimation.NONE).hasConsumeParticles(false)
+                    .sound(Key.key("minecraft:intentionally_empty")).build());
+            item.setData(DataComponentTypes.USE_EFFECTS,UseEffects.useEffects()
+                    .canSprint(true).speedMultiplier(1).interactVibrations(false).build());
+        } else if (item.hasData(DataComponentTypes.CONSUMABLE)) {
+            item.unsetData(DataComponentTypes.CONSUMABLE);
+            item.resetData(DataComponentTypes.USE_EFFECTS);
+        }
         // First-person camera overlays are drawn in screen space after the
         // hand pass. No player motion, item transform or view bob enters here.
         if (!packReady || pose==WORKBENCH || pose==PHONE || (pose>=10 && pose<96)) {
