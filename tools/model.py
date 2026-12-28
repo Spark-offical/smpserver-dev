@@ -273,7 +273,8 @@ def generate_weapon(spec, key=None):
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
 def phone_models():
     # PNGs are checked in so a normal pack build doesn't need Pillow or system fonts.
-    for suffix in ('dusk','bay','app','focus','row','back','dot','hand','bank','chat','gallery','incoming','outgoing','pager'):
+    for suffix in ('dusk','bay','app','focus','row','back','dot','hand','bank','chat','gallery','incoming','outgoing','pager',
+                   'people','pulse','calc','settings','camera','clock','notes','avatar','compose'):
         name='phone_'+suffix
         hand=suffix=='hand'
         texture='kestrel:item/'+('phone_dusk' if hand else name)

@@ -54,6 +54,7 @@ final class PhoneDialogs {
         actions.clear();
         panel.dialogClosed();
         handler.accept(view);
+        if (panel!=null) panel.refreshPosts();
     }
 
     private static Component text(String label,int color) {
@@ -165,6 +166,56 @@ final class PhoneDialogs {
             panel.confirmOrder(new CityStore.Order(UUID.randomUUID(),kind,me.id(),target==null?null:target.id(),amount));
         });
         form.show("銀行   /   "+PhonePanel.operation(kind));
+    }
+
+    private static final org.bukkit.NamespacedKey NOTE=new org.bukkit.NamespacedKey("kestrel","notepad");
+
+    String note() {
+        return owner.getPersistentDataContainer().getOrDefault(NOTE,PersistentDataType.STRING,"");
+    }
+
+    void editNote() {
+        var form=new Form(1);
+        form.input("自分だけのメモ  ·  240文字まで",240,note());
+        form.add("完了",MINT,v->{
+            if (v==null) return;
+            String input=v.getText("message");
+            if (input==null || input.length()>240) return;
+            var text=input.replace("§","").replace("\r","").strip();
+            owner.getPersistentDataContainer().set(NOTE,PersistentDataType.STRING,text);
+            panel.dialogClosed();
+            panel.status("保存しました");
+        });
+        form.show("メモ");
+    }
+
+    void search(String term) {
+        var form=new Form(1);
+        form.inputs.add(DialogInput.text("query",text("アプリを検索",WHITE)).initial(term).width(280).maxLength(24).build());
+        form.add("検索",MINT,v->{
+            if (v!=null) search(PulseFeed.clean(v.getText("query"),24));
+        });
+        if (!term.isEmpty()) {
+            int count=0;
+            for (int i=0;i<PhonePanel.APPS.size();i++) {
+                final int index=i;
+                String name=PhonePanel.APPS.get(i);
+                if (!name.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT))) continue;
+                form.add(name,WHITE,v->panel.launch(index));
+                count++;
+            }
+            if (count==0) form.body.add(line("一致するアプリがありません",DIM));
+        }
+        form.show("検索");
+    }
+
+    void newPost() {
+        if (feed!=null) compose(null,"","");
+        else panel.status("現在利用できません");
+    }
+
+    void showPost(Post post) {
+        if (feed!=null) thread(post,post,false,0);
     }
 
     void cursor() {

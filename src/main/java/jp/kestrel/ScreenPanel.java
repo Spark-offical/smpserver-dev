@@ -14,7 +14,7 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Fixed-camera controls and drawing units shared by the phone and workbench. */
+/** Pointer controls and drawing units shared by the phone and workbench. */
 abstract class ScreenPanel {
     static final NamespacedKey SENSITIVITY=new NamespacedKey("kestrel","cursor_speed");
     static final int WHITE=0xebf6fa, MINT=0x64f4d5, DIM=0xa1bbce, GOLD=0xffba69;
@@ -26,9 +26,13 @@ abstract class ScreenPanel {
     int age, lastClick=-20, ignoreUntil, lastBack=-20;
 
     ScreenPanel(Player owner,int fov) {
+        this(owner,ScreenHud.workbench(owner,fov),true);
+    }
+
+    ScreenPanel(Player owner,ScreenHud hud,boolean fixedCamera) {
         this.owner=owner;
-        hud=ScreenHud.workbench(owner,fov);
-        pointer=new BenchPointer(owner.getYaw(),owner.getPitch());
+        this.hud=hud;
+        pointer=new BenchPointer(owner.getYaw(),owner.getPitch(),fixedCamera);
         configurePointer();
     }
 

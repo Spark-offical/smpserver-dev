@@ -6,6 +6,16 @@ public final class BenchPointerChecks {
     }
 
     public static void main(String[] args) {
+        var handheld=new BenchPointer(90,55,false);
+        handheld.snap(80,100);
+        check(handheld.move(90,52,160,304) && handheld.y==82);
+        var calc=new PhoneCalculator();
+        for (int key:new int[]{12,15,13,18}) calc.press(key);
+        check(calc.display().equals("3"));
+        for (int key:new int[]{3,16,18}) calc.press(key);
+        check(calc.display().equals("エラー"));
+        for (int key:new int[]{0,12,16,16,15,13,16,2,18}) calc.press(key);
+        check(calc.display().equals("120"));
         var p=new BenchPointer(178,0);
         p.snap(140,229);
         check(!p.mouse && !p.move(178,0));

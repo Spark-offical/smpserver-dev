@@ -23,7 +23,7 @@ final class ScreenHud {
     private static final float DEPTH=.76f;
     private final CraftPlayer owner;
     private final float side, unit, depth, top;
-    private final boolean centered;
+    private final boolean centered,handheld;
     private final Entity camera,seat;
     private final Location opening,view;
     private final List<Part> parts=new ArrayList<>();
@@ -37,19 +37,25 @@ final class ScreenHud {
     private record Part(Display display, Entity entity, Transformation local) {}
 
     ScreenHud(Player owner, boolean left, int fov) {
-        this(owner,left?-234:234,146,DEPTH,fov);
+        this(owner,left?-234:234,146,DEPTH,fov,false);
     }
 
     static ScreenHud workbench(Player owner,int fov) {
-        return new ScreenHud(owner,0,0,.48f,fov);
+        return new ScreenHud(owner,0,0,.48f,fov,false);
     }
 
-    private ScreenHud(Player owner,float side,float top,float depth,int fov) {
+    static ScreenHud phone(Player owner,int fov) {
+        // Keep the normal camera. Only the UI displays ride the player.
+        return new ScreenHud(owner,0,0,.48f,fov,true);
+    }
+
+    private ScreenHud(Player owner,float side,float top,float depth,int fov,boolean handheld) {
+        this.handheld=handheld;
         this.owner=(CraftPlayer)owner;
         this.side=side;
         this.top=top;
         this.depth=depth;
-        centered=side==0;
+        centered=side==0 && !handheld;
         if (centered) {
             opening=owner.getLocation();
             // Empty displays have zero height. One is the fixed lens and UI anchor.
@@ -120,7 +126,7 @@ final class ScreenHud {
         // correction back to eye height in the camera's coordinate system.
         double angle=Math.toRadians(lastPitch);
         Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,top-slide,0).mul(unit);
-        if (!centered) offset.z*=.18f;
+        if (!centered && !handheld) offset.z*=.18f;
         offset.y-=lastHeight*(float)Math.cos(angle);
         offset.z-=depth+lastHeight*(float)Math.sin(angle);
         Vector3f scale=new Vector3f(part.local.getScale()).mul(unit);
@@ -163,8 +169,9 @@ final class ScreenHud {
             int[] ids=java.util.stream.IntStream.concat(anchor.getPassengers().stream().mapToInt(Entity::getId),
                     parts.stream().mapToInt(p->p.entity.getId())).toArray();
             packets.add(passengers(anchor.getId(),ids));
-            if (centered) {
+            if (centered || handheld)
                 input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId());
+            if (centered) {
                 packets.add(new ClientboundSetCameraPacket(camera));
                 if (Math.abs(opening.getPitch())>40)
                     packets.add(new ClientboundPlayerRotationPacket(0,true,0,false));

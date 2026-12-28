@@ -10,9 +10,13 @@ final class BenchPointer {
     boolean mouse;
 
     BenchPointer(float yaw,float pitch) {
+        this(yaw,pitch,true);
+    }
+
+    BenchPointer(float yaw,float pitch,boolean fixedCamera) {
         this.yaw=yaw;
         this.pitch=pitch;
-        leveling=Math.abs(pitch)>40;
+        leveling=fixedCamera && Math.abs(pitch)>40;
     }
 
     void configure(int percent,boolean precision) {

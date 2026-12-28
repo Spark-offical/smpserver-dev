@@ -22,6 +22,8 @@ with zipfile.ZipFile(pack) as z:
     phone={'dusk':(320,608),'bay':(320,608),'app':(320,608),'focus':(84,96),
            'row':(268,80),'back':(44,44),'dot':(24,24)}
     phone.update(bank=(320,608),chat=(320,608),gallery=(320,608),incoming=(268,80),outgoing=(268,80),pager=(268,60))
+    phone.update({k:(320,608) for k in ('people','pulse','calc','settings','camera','clock','notes')})
+    phone.update(avatar=(48,48),compose=(44,44))
     assert root+'textures/font/photo.png' in paths and root+'font/photo.json' in paths
     for suffix in [*phone,'hand']:
         name='phone_'+suffix

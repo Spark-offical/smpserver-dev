@@ -26,6 +26,7 @@ final class Handset {
     private long nextPhoto;
     private final Player owner;
     final PhoneDialogs dialogs;
+    final PhoneCalculator calculator=new PhoneCalculator();
     private long nextSend, started, elapsed;
     boolean unread;
     int revision;

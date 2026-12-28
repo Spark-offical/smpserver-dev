@@ -196,6 +196,19 @@ public final class Kestrel extends JavaPlugin implements Listener {
             default -> {}
         }
     }
+    @EventHandler public void phoneInteract(PlayerInteractEntityEvent e) {
+        Shooter s=users.get(e.getPlayer().getUniqueId());
+        if (s==null || !s.phoneOpen()) return;
+        e.setCancelled(true);
+        if (e.getHand()==EquipmentSlot.HAND) s.scopePulse();
+    }
+
+    @EventHandler public void phoneAttack(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
+        if (!(e.getDamager() instanceof Player player)) return;
+        var s=users.get(player.getUniqueId());
+        if (s!=null && s.phoneOpen()) e.setCancelled(true);
+    }
+
     @EventHandler public void use(PlayerInteractEvent e) {
         if (e.getHand()!=EquipmentSlot.HAND || !Kit.isGun(e.getItem()) || !e.getAction().isRightClick()) return;
         var s=users.get(e.getPlayer().getUniqueId());
