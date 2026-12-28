@@ -21,11 +21,10 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Kestrel extends JavaPlugin implements Listener {
-    final Map<UUID,Shooter> users = new HashMap<>();
+    private final Map<UUID,Shooter> users = new HashMap<>();
     private World world;
     private ItemDisplay showcase;
     private LocalPack pack;
-    BattleRoyale battle;
     private static final List<String> COMMANDS = List.of("home","ui","inspect","stats","reset","pack");
 
     @Override public void onEnable() {
@@ -37,7 +36,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         }
         world = getServer().getWorlds().getFirst();
         Range.build(world);
-        battle=new BattleRoyale(this,world);
+        Range.removeLegacyArena(world,getLogger());
         world.setSpawnLocation(Range.spawn(world));
         world.setTime(4500);
         world.setStorm(false);
@@ -52,7 +51,6 @@ public final class Kestrel extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this,this);
         for (Player p:getServer().getOnlinePlayers()) start(p);
         getServer().getScheduler().runTaskTimer(this, () -> {
-            battle.tick();
             for (Shooter s : users.values()) s.tick();
             if (Bukkit.getCurrentTick() % 1000 == 0) world.setTime(4500);
         },1,1);
@@ -60,7 +58,6 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
-        if (battle!=null) battle.close();
         for (Player p:getServer().getOnlinePlayers()) ObserverGrip.remove(p);
         for (Shooter s: users.values()) s.close();
         users.clear();
@@ -98,17 +95,11 @@ public final class Kestrel extends JavaPlugin implements Listener {
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("Shift＋F  武器カスタム　マウスかホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
-        p.sendMessage("後ろのボタンでバトロワ参加  /br join   1人は下見、2〜5人で対戦  /br leave で帰還");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
 
-    @EventHandler public void preventLootMerge(org.bukkit.event.entity.ItemMergeEvent e) {
-        if (e.getEntity().getScoreboardTags().contains("kestrel.br.loot") ||
-                e.getTarget().getScoreboardTags().contains("kestrel.br.loot")) e.setCancelled(true);
-    }
     @EventHandler public void join(PlayerJoinEvent e) { start(e.getPlayer()); }
     @EventHandler public void leave(PlayerQuitEvent e) {
-        battle.leave(e.getPlayer(),true);
         var s=users.remove(e.getPlayer().getUniqueId());
         if (s!=null) s.close();
     }
@@ -142,7 +133,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (s==null) return;
         e.setUseInteractedBlock(Event.Result.DENY);
         e.setUseItemInHand(Event.Result.DENY);
-        if (s.editing() || !battle.press(e.getPlayer(),e.getClickedBlock())) s.scopePulse();
+        s.scopePulse();
     }
     @EventHandler(ignoreCancelled=true) public void down(BlockDamageEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
@@ -156,20 +147,9 @@ public final class Kestrel extends JavaPlugin implements Listener {
         Shooter s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
         int slot=e.getNewSlot();
-        if (s.editing() || s.inventory().menu!=null) {
+        if (s.editing() || s.loadout.menu!=null) {
             e.setCancelled(true);
             if (s.editing()) s.scroll(Integer.signum(Math.floorMod(slot-e.getPreviousSlot()+4,9)-4));
-            return;
-        }
-        if (s.kit!=null) {
-            int dst=s.battleSlot(e.getPreviousSlot(),slot);
-            if (dst!=slot) {
-                e.setCancelled(true);
-                if (dst!=e.getPreviousSlot()) {
-                    s.switchSlot(s.kit.gun(dst));
-                    e.getPlayer().getInventory().setHeldItemSlot(dst);
-                }
-            } else s.switchSlot(s.kit.gun(dst));
             return;
         }
         // Vanilla scroll wraps over nine slots. Fold the unused part back into the available roster.
@@ -204,32 +184,17 @@ public final class Kestrel extends JavaPlugin implements Listener {
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
         s.dropInspect();
-        // Bukkit restores the cancelled item after this event. Open on the next tick.
-        if (s.kit!=null && e.getPlayer().isSneaking()) {
-            var round=s.kit;
-            getServer().getScheduler().runTask(this,()->{
-                if (s.kit==round && e.getPlayer().isOnline()) s.openBag();
-            });
-        }
     }
     @EventHandler public void closeMenu(org.bukkit.event.inventory.InventoryCloseEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null && s.bag()!=null && e.getInventory().equals(s.bag().fallback)) {
-            s.bag().closingInventory=true;
-            s.closeBench();
-        }
-        if (s!=null && e.getInventory()==s.inventory().menu) s.inventory().menu=null;
+        if (s!=null && e.getInventory()==s.loadout.menu) s.loadout.menu=null;
     }
     @EventHandler public void click(InventoryClickEvent e) {
         Shooter s=users.get(e.getWhoClicked().getUniqueId());
-        if (s!=null && (s.kit!=null || s.editing() || s.inventory().menu!=null)) {
+        if (s!=null && (s.editing() || s.loadout.menu!=null)) {
             e.setCancelled(true);
-            if (s.bag()!=null && e.getInventory().equals(s.bag().fallback) && e.getRawSlot()>=0 && e.getRawSlot()<54) {
-                s.bag().inventoryClick(e.getRawSlot(),e.isRightClick());
-                return;
-            }
-            if (s.inventory().menu==e.getInventory() && e.getClick()==org.bukkit.event.inventory.ClickType.LEFT) {
-                s.inventory().toggle((Player)e.getWhoClicked(),e.getRawSlot());
+            if (s.loadout.menu==e.getInventory() && e.getClick()==org.bukkit.event.inventory.ClickType.LEFT) {
+                s.loadout.toggle((Player)e.getWhoClicked(),e.getRawSlot());
                 s.updateParts();
             }
             return;
@@ -240,23 +205,14 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
     @EventHandler public void drag(InventoryDragEvent e) {
         Shooter s=users.get(e.getWhoClicked().getUniqueId());
-        if (s!=null && (s.kit!=null || s.editing() || s.inventory().menu!=null) || Kit.isGun(e.getOldCursor()))
+        if (s!=null && (s.editing() || s.loadout.menu!=null) || Kit.isGun(e.getOldCursor()))
             e.setCancelled(true);
     }
     @Override public boolean onCommand(CommandSender src, Command cmd, String label, String[] args) {
         if (!(src instanceof Player p)) { src.sendMessage("RANGE 01  "+ users.size()+" player(s)"); return true; }
         Shooter s=users.get(p.getUniqueId());
         if (s==null) return true;
-        if (cmd.getName().equals("br")) {
-            battle.command(p,args.length==0?"status":args[0].toLowerCase(Locale.ROOT));
-            return true;
-        }
         if (s.editing()) s.closeBench();
-        if (battle.active(p) && ("guns".equals(cmd.getName()) || args.length>0 &&
-                Set.of("reset","home").contains(args[0].toLowerCase(Locale.ROOT)))) {
-            p.sendMessage("バトロワ中です。射撃場に戻るには /br leave");
-            return true;
-        }
         if (cmd.getName().equals("guns")) {
             s.configureBar(args.length==0?"":args[0].toLowerCase(Locale.ROOT));
             return true;
@@ -273,7 +229,6 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return true;
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String name,String[] a) {
-        if (c.getName().equals("br")) return a.length==1 ? List.of("join","leave","status","bag") : List.of();
         if (c.getName().equals("guns")) return a.length==1 ?
                 List.of("auto","screen").stream().filter(v->v.startsWith(a[0])).toList() : List.of();
         if (a.length==2 && "ui".equalsIgnoreCase(a[0]))

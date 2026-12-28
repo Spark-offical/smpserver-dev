@@ -12,12 +12,12 @@ import java.util.Set;
 /** The validated snapshot that was used to build the embedded resource pack. */
 record Catalog(List<Gun> weapons, List<Accessory> attachments) {
     record Gun(String id, String name, String model, String category, String mode, Set<String> slots,
-               int capacity, int delayTicks, int reloadTicks, int damage, int pellets,
+               int capacity, int delayTicks, int reloadTicks, int pellets,
                float recoil, double hipSpread, double aimSpread, double zoom, boolean scope,
-               float tone, boolean starter, int weight) {}
+               float tone) {}
     record Rarity(String name, String color) {}
     record Accessory(String id, String name, String slot, Rarity rarity, Set<String> weapons,
-                     int reduction, int weight, int mass) {}
+                     int reduction) {}
 
     static final Catalog DATA=read();
 

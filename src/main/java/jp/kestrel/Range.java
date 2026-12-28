@@ -74,6 +74,42 @@ public final class Range {
         return isTarget(b) && b.getType() == RED_CONCRETE;
     }
 
+    // Only retire an unmodified, plugin-generated v1 arena. The button and the
+    // arena were saved in the same world as the range, unlike the temporary sign.
+    static void removeLegacyArena(World w,java.util.logging.Logger log) {
+        if (!"world".equals(w.getName())) return;
+        var data=w.getPersistentDataContainer();
+        var key=new NamespacedKey("kestrel","depot_v1");
+        if (!data.has(BUILT,PersistentDataType.BYTE) || !data.has(key,PersistentDataType.BYTE)) return;
+        var button=w.getBlockAt(0,81,4);
+        if (button.getType()==WARPED_BUTTON && button.getBlockData() instanceof org.bukkit.block.data.type.Switch sw
+                && sw.getFacing()==org.bukkit.block.BlockFace.NORTH
+                && sw.getAttachedFace()==org.bukkit.block.data.FaceAttachable.AttachedFace.WALL) {
+            button.setType(AIR,false);
+            log.info("Removed legacy lobby button.");
+        }
+
+        // Fingerprint of the original generator's material names in X/Z/Y order.
+        java.security.MessageDigest digest;
+        try { digest=java.security.MessageDigest.getInstance("SHA-256"); }
+        catch (java.security.NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
+        var blocks=new java.util.ArrayList<Block>();
+        for (int x=208;x<304;x++) for (int z=-48;z<48;z++) for (int y=79;y<89;y++) {
+            Block b=w.getBlockAt(x,y,z);
+            Material type=b.getType();
+            digest.update((type.name()+"\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            if (!type.isAir()) blocks.add(b);
+        }
+        if (!java.util.HexFormat.of().formatHex(digest.digest()).equals(
+                "8363a2ddb98cb79b0839cb4cba4f788bb7b6c3de0a2e6024126030f1401ea782")) {
+            log.warning("Legacy arena differs from the generated layout. Leaving blocks intact.");
+            return;
+        }
+        for (Block block:blocks) block.setType(AIR,false);
+        data.remove(key);
+        log.info("Removed legacy arena ("+blocks.size()+" blocks).");
+    }
+
     public static void build(World w) {
         if (!"world".equals(w.getName()) || w.getPersistentDataContainer().has(BUILT, PersistentDataType.BYTE)) {
             return;

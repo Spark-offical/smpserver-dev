@@ -21,10 +21,6 @@ with zipfile.ZipFile(pack) as z:
     assert root+'items/k9.json' not in paths
     # UI textures use one unfiltered RGB stream. Inspect its signature and rows as well as the ZIP.
     panels={'workbench':(1088,576),'workbench_single':(1088,576)}
-    panels.update(bag_board=(1088,576),bag_meter=(16,16))
-    bag_tiles=('row','hover','selected','slot','target','denied','current')
-    for style in bag_tiles:
-        panels['bag_'+style]=(316,52)
     for style in ('row','cursor','field'):
         panels['bench_'+style]=(304,48)
     assert root+'items/bench_trial.json' not in paths
@@ -40,13 +36,6 @@ with zipfile.ZipFile(pack) as z:
         assert struct.unpack('>IIBB',png[16:26])==(w,h,8,2),name
         pixels=zlib.decompress(png[41:])
         assert len(pixels)==(w*3+1)*h and pixels[::w*3+1]==bytes(h),name
-        if name=='bag_meter':
-            assert pixels==(b'\x00'+bytes.fromhex('67f3cd')*w)*h
-        if name.startswith('bag_'):
-            model=json.loads(z.read(root+'models/'+name+'.json'))
-            assert model['textures']['board']=='kestrel:item/'+name
-            assert model['elements'][0]['light_emission']==15
-    assert len({z.read(root+'textures/item/bag_'+style+'.png') for style in bag_tiles})==len(bag_tiles)
     for name,color in [('bench_pointer','ecf7fc'),('bench_pointer_hot','67f3cd')]:
         assert root+'items/'+name+'.json' in paths
         png=z.read(root+'textures/item/'+name+'.png')

@@ -7,7 +7,6 @@ import net.kyori.adventure.key.Key;
 final class Weapon {
     static final Weapon[] ALL=IntStream.range(0,Catalog.DATA.weapons().size())
             .mapToObj(i->new Weapon(i,Catalog.DATA.weapons().get(i))).toArray(Weapon[]::new);
-    static final Weapon STARTER=java.util.Arrays.stream(ALL).filter(w->w.spec.starter()).findFirst().orElseThrow();
 
     final Catalog.Gun spec;
     final int slot;

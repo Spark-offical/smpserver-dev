@@ -53,11 +53,9 @@ final class Shooter {
         input=new MiningInput(player);
     }
 
-    Loadout kit;
-    private final Loadout training=new Loadout(true);
+    final Loadout loadout=new Loadout();
     private ScreenPanel workbench;
     private int ignoreUseUntil,benchFov=70;
-    Loadout inventory() { return kit==null?training:kit; }
     boolean editing() { return workbench!=null; }
     void scroll(int delta) { workbench.scroll(delta); }
     void closeBench() {
@@ -69,104 +67,33 @@ final class Shooter {
         pose(0);
         ignoreSwingUntil=clock+6;
         ignoreUseUntil=clock+6;
-        if (kit==null) bar.show(weapon,clock);
+        bar.show(weapon,clock);
     }
     void updateParts() {
         ItemStack stack=player.getInventory().getItemInMainHand();
         if (!Kit.isGun(stack)) return;
-        Kit.setParts(stack,inventory().mounted.get(weapon));
+        Kit.setParts(stack,loadout.mounted.get(weapon));
         player.getInventory().setItemInMainHand(stack);
     }
-    private Weapon previousWeapon;
-    private int priorShots,priorHits,priorCrits;
-
-    void enter(Loadout loadout) {
-        closeBench();
-        previousWeapon=weapon;
-        priorShots=shots; priorHits=hits; priorCrits=criticals;
-        kit=loadout;
-        weapon=Weapon.STARTER;
-        reset();
-        for (int i=0;i<Weapon.ALL.length;i++) player.getInventory().setItem(i,null);
-        syncGuns(weapon,weapon.capacity);
-        deck.close();
-        bar.close();
-        lastShot=-100;
-    }
-
-    void exit() {
-        closeBench();
-        kit=null;
-        weapon=previousWeapon;
-        reset();
-        shots=priorShots; hits=priorHits; criticals=priorCrits;
-        deck.close();
-    }
-
-    Weapon current() { return weapon; }
-    int rounds(Weapon gun) { return gun==weapon?ammo:magazines[gun.slot]; }
-
-    // Only the held slot changes the active magazine. Inventory moves must never refill a gun.
-    void syncGuns(Weapon incoming,int rounds) {
-        if (incoming!=null) magazines[incoming.slot]=rounds;
-        if (!kit.weapons.contains(weapon)) {
-            weapon=incoming!=null?incoming:kit.gun(0);
-            ammo=magazines[weapon.slot];
-            cooldown=Math.max(0,readyAt[weapon.slot]-clock);
-            lastShot=-100;
-            pose=editing()?Kit.WORKBENCH:0;
-        }
-        var inv=player.getInventory();
-        for (int i=0;i<2;i++) {
-            Weapon w=kit.gun(i);
-            if (w==null) { inv.setItem(i,null); continue; }
-            ItemStack stack=Kit.gun(w,packReady);
-            Kit.setParts(stack,kit.mounted.get(w));
-            if (w==weapon) Kit.setPose(stack,w,pose,packReady);
-            inv.setItem(i,stack);
-        }
-        int held=kit.gun(0)==weapon?0:1;
-        if (inv.getHeldItemSlot()!=held) inv.setHeldItemSlot(held);
-    }
-
-    int battleSlot(int from,int slot) {
-        if (kit.menu!=null || kit.weapons.size()<2) return from;
-        return slot<2?slot:1-from;
-    }
-
-    BagMenu bag() { return workbench instanceof BagMenu menu?menu:null; }
-    void openBag() {
-        if (kit==null || !player.isOnline()) return;
-        if (editing()) { closeBench(); return; }
-        player.closeInventory();
-        release();
-        inspect=reload=-1;
-        player.clearActiveItem();
-        deck.close();
-        bar.close();
-        pose(Kit.WORKBENCH);
-        workbench=new BagMenu(player,this,plugin.battle,benchFov,packReady);
-    }
-
     void customize() {
         if (editing()) { closeBench(); return; }
-        if (inventory().menu!=null || !held()) return;
+        if (loadout.menu!=null || !held()) return;
         if (reload>=0 || cooldown>0 || inspect>=0 || zoomed || input.pressed(clock)) {
             player.sendActionBar(ink("射撃・照準・装填・点検の終了後に開けます",AMBER));
             return;
         }
         release();
         if (!packReady) {
-            inventory().open(player,weapon);
+            loadout.open(player,weapon);
             return;
         }
         player.closeInventory();
         deck.close();
         bar.close();
         pose(Kit.WORKBENCH);
-        workbench=new Workbench(player,weapon,inventory(),benchFov);
+        workbench=new Workbench(player,weapon,loadout,benchFov);
     }
-    private int reloadDuration() { return Math.max(1,Math.round(weapon.reload*inventory().multiplier(weapon,Loadout.Part.MAG))); }
+    private int reloadDuration() { return Math.max(1,Math.round(weapon.reload*loadout.multiplier(weapon,Loadout.Part.MAG))); }
 
     void reset() {
         closeBench();
@@ -189,7 +116,7 @@ final class Shooter {
         for (Weapon w:Weapon.ALL) {
             magazines[w.slot]=w.capacity;
             storage[w.slot]=Kit.gun(w,packReady);
-            Kit.setParts(storage[w.slot],inventory().mounted.get(w));
+            Kit.setParts(storage[w.slot],loadout.mounted.get(w));
         }
         Arrays.fill(readyAt,0);
         inv.setStorageContents(storage);
@@ -215,7 +142,6 @@ final class Shooter {
         // Never ask a client without the texture to draw a full-screen image.
         closeBench();
         packReady=loaded;
-        if (kit!=null) { syncGuns(null,0); return; }
         var inventory=player.getInventory();
         for (Weapon w:Weapon.ALL) {
             ItemStack gun=inventory.getItem(w.slot);
@@ -223,7 +149,7 @@ final class Shooter {
             Kit.setPose(gun,w,w==weapon?pose:0,loaded);
             inventory.setItem(w.slot,gun);
         }
-        if (loaded && kit==null) bar.packLoaded(weapon,clock);
+        if (loaded) bar.packLoaded(weapon,clock);
     }
 
     private void sound(String id, float volume, float pitch) {
@@ -246,7 +172,7 @@ final class Shooter {
             if (workbench.back()) closeBench();
             return;
         }
-        if (clock<ignoreUseUntil || reload>=0 || inventory().menu!=null) return;
+        if (clock<ignoreUseUntil || reload>=0 || loadout.menu!=null) return;
         inspect=-1;
         scopeUntil=clock+5;
     }
@@ -293,8 +219,8 @@ final class Shooter {
     }
 
     void switchSlot(Weapon next) {
-        if (weapon==next) { if (kit==null) bar.show(weapon,clock); return; }
-        if (kit==null) bar.slide(weapon,next,clock);
+        if (weapon==next) { bar.show(weapon,clock); return; }
+        bar.slide(weapon,next,clock);
         magazines[weapon.slot]=ammo;
         readyAt[weapon.slot]=clock+cooldown;
         pose(0);
@@ -319,7 +245,7 @@ final class Shooter {
     }
 
     void trigger() {
-        if (reload>=0 || ammo==0 || editing() || inventory().menu!=null) return;
+        if (reload>=0 || ammo==0 || editing() || loadout.menu!=null) return;
         inspect=-1;
         if (cooldown==0) shoot();
     }
@@ -346,7 +272,7 @@ final class Shooter {
         if (cooldown>0) cooldown--;
         if (indicator>0) indicator--;
         Location loc=player.getLocation();
-        if (kit==null && (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9)) {
+        if (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9) {
             release();
             player.teleport(Range.spawn(world));
         }
@@ -356,13 +282,13 @@ final class Shooter {
             else {
                 workbench.tick();
                 // Use the same main-thread click guards as arm swings and item use.
-                var button=workbench.hud==null?null:workbench.hud.pollClick();
+                var button=workbench.hud.pollClick();
                 if (button==PanelInput.Button.LEFT) swing();
                 else if (button==PanelInput.Button.RIGHT) scopePulse();
             }
             return;
         }
-        if (inventory().menu!=null) return;
+        if (loadout.menu!=null) return;
         boolean equipped=held();
         // Finish the last muzzle flash first. Re-equipping an empty gun starts from zero.
         if (equipped && ammo==0 && reload<0 && flash<=FIRE_POSES.length-2) reload();
@@ -431,7 +357,7 @@ final class Shooter {
 
     private void kick(boolean aim,float pitch) {
         float ramp=Math.min(1f,(burst-1)/7f);
-        float scale=weapon.recoil*inventory().multiplier(weapon,Loadout.Part.GRIP)*(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
+        float scale=weapon.recoil*loadout.multiplier(weapon,Loadout.Part.GRIP)*(aim?.55f:1f)*(player.isSneaking()?.85f:1f);
         float lift=Math.min(Math.max(0,pitch+90),scale*(1.08f+.42f*ramp));
         float drift=scale*(float)(.22*Math.sin((burst-1)*.82)+rng.nextDouble(-.09,.09));
         rotate(drift,-lift);
@@ -465,7 +391,7 @@ final class Shooter {
         Vector right=new Vector(-Math.cos(Math.toRadians(eye.getYaw())),0,-Math.sin(Math.toRadians(eye.getYaw())));
         Vector up=right.clone().crossProduct(forward);
         double spread=(aim?weapon.aimed:weapon.hip)+Math.min(10,burst-1)*(aim?.00022:.00065);
-        if (!aim) spread*=inventory().multiplier(weapon,Loadout.Part.LASER);
+        if (!aim) spread*=loadout.multiplier(weapon,Loadout.Part.LASER);
         kick(aim,eye.getPitch());
         Location muzzle=eye.clone().add(forward.clone().multiply(1.12))
                 .add(right.clone().multiply(aim?0:.16)).subtract(up.clone().multiply(aim?.085:.16));
@@ -493,13 +419,11 @@ final class Shooter {
         for (int i=0;i<pellets;i++) {
             Vector dir=forward.clone().add(right.clone().multiply(rng.nextGaussian()*spread))
                     .add(up.clone().multiply(rng.nextGaussian()*spread)).normalize();
-            RayTraceResult hit=kit==null?world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true)
-                    :world.rayTrace(eye,dir,132,FluidCollisionMode.NEVER,true,0,entity->plugin.battle.target(player,entity));
+            RayTraceResult hit=world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true);
             if (hit==null) continue;
             Location at=hit.getHitPosition().toLocation(world).subtract(dir.multiply(.04));
-            boolean enemy=hit.getHitEntity() instanceof Player;
-            boolean landed=enemy || Range.isTarget(hit.getHitBlock());
-            boolean center=enemy?plugin.battle.hit(player,hit,weapon):Range.isBullseye(hit.getHitBlock());
+            boolean landed=Range.isTarget(hit.getHitBlock());
+            boolean center=Range.isBullseye(hit.getHitBlock());
             if (landed) onTarget++;
             if (point==null || landed&&!target || center&&!bull) point=at;
             target|=landed;
@@ -517,7 +441,7 @@ final class Shooter {
             if (bull) criticals++;
             soundHit(point,bull);
             indicator=13;
-            feedback=(bull?(kit==null?"✦  中心":"✦  HEAD"):"×  命中")+(pellets>1?"  "+onTarget+"/"+pellets:"")+"  "+Math.round(eye.distance(point))+"m";
+            feedback=(bull?"✦  中心":"×  命中")+(pellets>1?"  "+onTarget+"/"+pellets:"")+"  "+Math.round(eye.distance(point))+"m";
         } else indicator=0;
         if (viewers.isEmpty()) return;
         Vector path=point.toVector().subtract(muzzle.toVector());

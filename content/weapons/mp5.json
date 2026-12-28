@@ -7,14 +7,11 @@
   "capacity": 30,
   "delayTicks": 2,
   "reloadTicks": 32,
-  "damage": 14,
   "pellets": 1,
   "recoil": 0.61,
   "hipSpread": 0.004,
   "aimSpread": 0.002,
   "zoom": 0.36,
   "scope": false,
-  "tone": 1.25,
-  "starter": false,
-  "weight": 10
+  "tone": 1.25
 }

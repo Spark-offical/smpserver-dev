@@ -31,13 +31,12 @@ final class Workbench extends ScreenPanel {
     private int index;
     private boolean listing;
     private List<Attachment> options=List.of();
-    // null is the explicit "no attachment" row. Keep identity when loot arrives during selection.
+    // null is the explicit "no attachment" row.
     private Attachment selected;
-    private int revision;
     private float angle=60,tilt=5;
 
     Workbench(Player p,Weapon gun,Loadout stock,int fov) {
-        super(p,fov,true);
+        super(p,fov);
         this.gun=gun;
         this.stock=stock;
         slots=Arrays.stream(Part.values()).filter(part->part.fits(gun)).toArray(Part[]::new);
@@ -132,7 +131,6 @@ final class Workbench extends ScreenPanel {
         var equipped=stock.equipped(gun,slot);
         options=stock.options(gun,slot);
         if (selected!=null && !options.contains(selected)) selected=equipped;
-        revision=stock.revision();
 
         // Never substitute the highlighted option for the actual model.
         ItemStack current=Kit.gun(gun,false);
@@ -179,9 +177,9 @@ final class Workbench extends ScreenPanel {
         write(partName,slot.name,WHITE);
         row(0,null,"現在の装備",DIM,"",WHITE);
         row(1,"field",nameOf(equipped),equipped==null?WHITE:MINT,"",WHITE);
-        row(2,null,options.isEmpty()?"対応品なし":stock.unlimited()?"試射用":"装備可能",DIM,options.size()+" 種",WHITE);
-        write(hint,equipped!=null?detail(equipped):options.isEmpty()?"マップで拾えます":"",DIM);
-        if (options.isEmpty()) action("locked","手持ちなし");
+        row(2,null,options.isEmpty()?"対応品なし":"試射用",DIM,options.size()+" 種",WHITE);
+        write(hint,equipped!=null?detail(equipped):"",DIM);
+        if (options.isEmpty()) action("locked","対応品なし");
         else action("off","左クリックで一覧");
     }
 
@@ -197,16 +195,12 @@ final class Workbench extends ScreenPanel {
             if (pos>=size) { row(i,null,"",WHITE,"",WHITE); continue; }
             Attachment item=pos==0?null:options.get(pos-1);
             boolean worn=item==equipped;
-            String tag=worn?(item==null?"現在":"装備中"):item==null||stock.unlimited()?"":"×"+stock.count(item);
+            String tag=worn?(item==null?"現在":"装備中"):"";
             row(i,pos==cursor?"cursor":"row",nameOf(item),item==null?WHITE:item.color,tag,worn?MINT:DIM);
         }
         write(hint,selected!=null?detail(selected):equipped!=null?"装備を外す":"装備なし",
                 selected==null?DIM:selected.color);
-        if (!stock.unlimited() && stock.used()+(equipped==null?0:equipped.mass)
-                -(selected==null?0:selected.mass)>Loadout.LIMIT) {
-            write(hint,"バッグに空きが必要です",GOLD);
-            action("locked","容量不足");
-        } else if (selected==equipped) action("off","左クリックで戻る");
+        if (selected==equipped) action("off","左クリックで戻る");
         else if (selected==null) action("on","左クリックで外す");
         else action("off",equipped==null?"左クリックで装備":"左クリックで交換");
     }
@@ -327,7 +321,6 @@ final class Workbench extends ScreenPanel {
 
     void tick() {
         age++;
-        if (revision!=stock.revision()) refresh();
         movePointer();
         if (age%2==0) animate();
         hud.tick();

@@ -77,12 +77,6 @@ final class ScreenHud {
                 new Quaternionf(),new Vector3f(14*ratio,18*ratio,1),new Quaternionf()));
     }
 
-    void dragIcon(ItemDisplay icon,float x,float y) {
-        float ratio=.63f;
-        resize(icon,new Transformation(new Vector3f((x+22-272)*ratio,(144-y-16)*ratio,depth*(1-ratio)/unit),
-                new Quaternionf(),new Vector3f(16*ratio),new Quaternionf()));
-    }
-
     void add(Display display) {
         display.setBillboard(Display.Billboard.CENTER);
         parts.add(new Part(display,((CraftEntity)display).getHandle(),display.getTransformation()));

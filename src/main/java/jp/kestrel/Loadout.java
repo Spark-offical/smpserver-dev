@@ -9,9 +9,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
-/** The same named attachment travels from the ground to the bag, weapon and back. */
+/** Each shooter can fit compatible parts independently on every range weapon. */
 final class Loadout {
-    static final int LIMIT=12, MED_MASS=3;
 
     // Part order defines the model flags. Attachment names and rarities are independent of slots.
     enum Part {
@@ -33,7 +32,7 @@ final class Loadout {
         final Part slot;
         final String name;
         final String rarity;
-        final int color, reduction, mass;
+        final int color, reduction;
         private Attachment(Catalog.Accessory spec) {
             this.spec=spec;
             slot=Part.valueOf(spec.slot().toUpperCase(Locale.ROOT));
@@ -41,124 +40,36 @@ final class Loadout {
             rarity=spec.rarity().name();
             color=Integer.parseInt(spec.rarity().color().substring(1),16);
             reduction=spec.reduction();
-            mass=spec.mass();
         }
         boolean fits(Weapon gun) { return slot.fits(gun) && spec.weapons().contains(gun.spec.id()); }
         String effect() { return slot.stat+" −"+reduction+"%"; }
     }
 
-    final LinkedHashSet<Weapon> weapons=new LinkedHashSet<>(List.of(Weapon.STARTER));
-    final Map<Attachment,Integer> bag=new HashMap<>();
-    int meds;
     final Map<Weapon,EnumMap<Part,Attachment>> mounted=new HashMap<>();
-    private final boolean unlimited;
-    private int revision;
 
-    Loadout() { this(false); }
-    Loadout(boolean unlimited) {
-        this.unlimited=unlimited;
+    Loadout() {
         for (Weapon w:Weapon.ALL) mounted.put(w,new EnumMap<>(Part.class));
     }
 
-    Weapon gun(int index) {
-        if (index<0 || index>=weapons.size()) return null;
-        return index==0?weapons.getFirst():weapons.getLast();
-    }
-
-    // A round uses two compact hotbar positions, independent of the range catalog order.
-    boolean place(int index,Weapon next) {
-        if (index<0 || index>1 || weapons.contains(next) || next==null) return false;
-        Weapon other=gun(1-index);
-        weapons.clear();
-        if (index==1 && other!=null) weapons.add(other);
-        weapons.add(next);
-        if (index==0 && other!=null) weapons.add(other);
-        changed();
-        return true;
-    }
-
-    boolean unlimited() { return unlimited; }
-    int revision() { return revision; }
     Attachment equipped(Weapon gun,Part slot) { return mounted.get(gun).get(slot); }
     float multiplier(Weapon gun,Part slot) {
         Attachment current=equipped(gun,slot);
         return current==null?1f:(100-current.reduction)/100f;
     }
-    // Only loose items use space. A null loose item denotes one first aid kit.
-    int count(Attachment item) { return item==null?meds:bag.getOrDefault(item,0); }
-    int used() {
-        int total=meds*MED_MASS;
-        for (var entry:bag.entrySet()) total+=entry.getKey().mass*entry.getValue();
-        return total;
-    }
-
-    private void changed() {
-        revision++;
-        if (menu!=null) render();
-    }
-
-    boolean collect(Attachment item) {
-        if (!unlimited && used()+(item==null?MED_MASS:item.mass)>LIMIT) return false;
-        if (item==null) meds++;
-        else bag.merge(item,1,Integer::sum);
-        changed();
-        return true;
-    }
-
-    private void removeCopy(Attachment item) {
-        bag.compute(item,(key,n)->n==1?null:n-1);
-    }
-
-    boolean take(Attachment item) {
-        if (count(item)==0) return false;
-        if (item==null) meds--;
-        else removeCopy(item);
-        changed();
-        return true;
-    }
-
-    // A fitted item belongs to its weapon. Identical loose copies share a row.
     List<Attachment> options(Weapon gun,Part slot) {
         return Attachment.ALL.stream()
-                .filter(a->a.slot==slot && a.fits(gun))
-                .filter(a->unlimited || a==equipped(gun,slot) || count(a)>0).toList();
+                .filter(a->a.slot==slot && a.fits(gun)).toList();
     }
 
-    // A null choice means an empty mount. Revalidate before moving either item.
     boolean change(Weapon gun,Part slot,Attachment next) {
-        return replace(gun,slot,next,false);
-    }
-
-    // The caller consumes the ground pickup only on success.
-    boolean equipLoose(Weapon gun,Attachment item) {
-        return item!=null && replace(gun,item.slot,item,true);
-    }
-
-    private boolean replace(Weapon gun,Part slot,Attachment next,boolean fromGround) {
-        Attachment old=equipped(gun,slot);
-        if (old==next || !slot.fits(gun)) return false;
+        if (!slot.fits(gun) || equipped(gun,slot)==next) return false;
         if (next!=null && (next.slot!=slot || !next.fits(gun))) return false;
-        if (!unlimited) {
-            boolean fromBag=next!=null && !fromGround;
-            if (fromBag && count(next)==0) return false;
-            int after=used()-(fromBag?next.mass:0)+(old==null?0:old.mass);
-            if (after>LIMIT) return false;
-            if (fromBag) removeCopy(next);
-            if (old!=null) bag.merge(old,1,Integer::sum);
-        }
         if (next==null) mounted.get(gun).remove(slot);
         else mounted.get(gun).put(slot,next);
-        changed();
         return true;
     }
 
-    boolean discardMounted(Weapon gun,Part slot) {
-        if (mounted.get(gun).remove(slot)==null) return false;
-        changed();
-        return true;
-    }
-
-    // The vanilla inventory fallback uses the same ownership and compatibility checks.
+    // Vanilla inventory fallback for clients without the resource pack.
     Inventory menu;
     private Weapon editing;
     private Part selectedSlot;
@@ -201,7 +112,7 @@ final class Loadout {
         if((page+1)*PAGE<options.size()) option(5,Material.PAPER,"次のページ","",NamedTextColor.WHITE);
         for(int i=page*PAGE;i<Math.min(options.size(),(page+1)*PAGE);i++) {
             var item=options.get(i);
-            option(9+i%PAGE,item.slot.icon,item.name+(item==current?"  装備中":unlimited?"":"  ×"+count(item)),
+            option(9+i%PAGE,item.slot.icon,item.name+(item==current?"  装備中":""),
                     item.rarity+"  "+item.effect(),TextColor.color(item.color));
         }
     }
@@ -223,8 +134,6 @@ final class Loadout {
                 var next=pos==0?null:items.get(i);
                 if (change(editing,selectedSlot,next))
                     p.playSound(p.getLocation(),Sound.ITEM_ARMOR_EQUIP_IRON,.6f,1.4f);
-                else if (equipped(editing,selectedSlot)!=next)
-                    p.sendMessage("バックパックの空きが足りません。");
                 selectedSlot=null;
             }
         }

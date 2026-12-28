@@ -5,7 +5,5 @@
   "reduction": 25,
   "weapons": [
     "*"
-  ],
-  "weight": 10,
-  "mass": 1
+  ]
 }

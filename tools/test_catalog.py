@@ -22,7 +22,7 @@ class CatalogTest(unittest.TestCase):
         self.part = read(CONTENT / 'attachments/v2.json.example')
         self.put('weapons/vx7.json', **self.gun)
         self.put('weapons/akm.json', **dict(self.gun, order=1, name='AKM'))
-        self.put('weapons/start.json', **dict(self.gun, order=2, name='HG', model='g17', starter=True, weight=0))
+        self.put('weapons/start.json', **dict(self.gun, order=2, name='HG', model='g17'))
         self.put('attachments/v2.json', **self.part)
 
     def test_identity_and_compatibility(self):
@@ -37,12 +37,11 @@ class CatalogTest(unittest.TestCase):
 
     def test_invalid_edits(self):
         for path, base, edits in [
-            ('weapons/vx7.json', self.gun, [dict(order=1), dict(delayTicks=0), dict(starter=True, weight=0),
+            ('weapons/vx7.json', self.gun, [dict(order=1), dict(delayTicks=0),
                                            dict(capacity=True), dict(scope='false'), dict(model='missing'),
-                                           dict(reloadTick=10), dict(weight=-1)]),
+                                           dict(reloadTick=10)]),
             ('attachments/v2.json', self.part, [dict(reduction=100), dict(weapons=['start']),
-                                                dict(weapons=['typo']), dict(rarity='missing'),
-                                                dict(mass=0), dict(mass=13), dict(mass=True), dict(mass=1.5)])
+                                                dict(weapons=['typo']), dict(rarity='missing')])
         ]:
             for edit in edits:
                 with self.subTest(edit=edit):
@@ -51,18 +50,14 @@ class CatalogTest(unittest.TestCase):
                         load(self.root)
             self.put(path, **base)
 
-    def test_storage_mass_is_independent_of_spawn_weight(self):
-        legacy = dict(self.part, name='Legacy', weight=0)
-        legacy.pop('mass', None)
-        self.put('attachments/legacy.json', **legacy)
-        self.put('attachments/heavy.json', **dict(self.part, name='Heavy', weight=1, mass=12))
-        items = {a['id']: a for a in load(self.root)['attachments']}
-        self.assertEqual(items['legacy']['mass'], 1)
-        self.assertEqual(items['heavy']['mass'], 12)
-        self.assertEqual(items['heavy']['weight'], 1)
+    def test_old_definitions_keep_the_same_range_settings(self):
+        expected = load(self.root)
+        self.put('weapons/vx7.json', **dict(self.gun, starter=False, weight=10, damage=22))
+        self.put('attachments/v2.json', **dict(self.part, weight=1, mass=2))
+        self.assertEqual(load(self.root), expected)
 
-    def test_reserved_backpack_assets(self):
-        self.put('weapons/bag_board.json', **dict(self.gun, name='BOARD', order=3))
+    def test_reserved_workbench_assets(self):
+        self.put('weapons/bench_pointer.json', **dict(self.gun, name='BOARD', order=3))
         with self.assertRaisesRegex(ValueError, 'non-reserved ID'):
             load(self.root)
 

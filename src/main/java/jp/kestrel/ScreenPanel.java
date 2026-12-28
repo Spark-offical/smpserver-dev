@@ -12,7 +12,7 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Shared fixed-camera controls and drawing units for both private screens. */
+/** Fixed-camera controls and drawing units for the workbench. */
 abstract class ScreenPanel {
     static final int WHITE=0xebf6fa, MINT=0x64f4d5, DIM=0xa1bbce, GOLD=0xffba69;
     private static final Display.Brightness LIT=new Display.Brightness(15,15);
@@ -22,9 +22,9 @@ abstract class ScreenPanel {
     enum Click { NONE, UPDATE, CLOSE }
     int age, lastClick=-20, ignoreUntil, lastBack=-20;
 
-    ScreenPanel(Player owner,int fov,boolean packed) {
+    ScreenPanel(Player owner,int fov) {
         this.owner=owner;
-        hud=packed?ScreenHud.workbench(owner,fov):null;
+        hud=ScreenHud.workbench(owner,fov);
         pointer=new BenchPointer(owner.getYaw(),owner.getPitch());
     }
 
@@ -33,7 +33,7 @@ abstract class ScreenPanel {
     abstract Click confirm();
     abstract boolean back();
     void ignoreDropSwing() { ignoreUntil=age+5; }
-    void close() { if (hud!=null) hud.clear(); }
+    void close() { hud.clear(); }
 
     <T extends Display> T create(Class<T> type) {
         T d=owner.getWorld().createEntity(owner.getEyeLocation(),type);
