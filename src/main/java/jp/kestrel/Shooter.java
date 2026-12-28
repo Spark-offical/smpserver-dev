@@ -353,7 +353,13 @@ final class Shooter {
         animateBrass();
         if (editing()) {
             if (!held() || player.isDead() || !player.isOnline()) closeBench();
-            else workbench.tick();
+            else {
+                workbench.tick();
+                // Use the same main-thread click guards as arm swings and item use.
+                var button=workbench.hud==null?null:workbench.hud.pollClick();
+                if (button==PanelInput.Button.LEFT) swing();
+                else if (button==PanelInput.Button.RIGHT) scopePulse();
+            }
             return;
         }
         if (inventory().menu!=null) return;

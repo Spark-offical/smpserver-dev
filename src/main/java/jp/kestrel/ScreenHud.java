@@ -30,6 +30,7 @@ final class ScreenHud {
     private float lastPitch=Float.NaN, lastHeight;
     private boolean visible;
     private boolean fixed;
+    private PanelInput input;
 
     private record Part(Display display, Entity entity, Transformation local) {}
 
@@ -152,6 +153,7 @@ final class ScreenHud {
                     parts.stream().mapToInt(p->p.entity.getId())).toArray();
             packets.add(passengers(anchor.getId(),ids));
             if (centered) {
+                input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId());
                 packets.add(new ClientboundSetCameraPacket(camera));
                 if (Math.abs(opening.getPitch())>40)
                     packets.add(new ClientboundPlayerRotationPacket(0,true,0,false));
@@ -178,7 +180,13 @@ final class ScreenHud {
         }
     }
 
+    PanelInput.Button pollClick() { return input==null?null:input.poll(); }
+
     void hide() {
+        if (input!=null) {
+            input.close();
+            input=null;
+        }
         if (visible && owner.isOnline()) {
             var player=owner.getHandle();
             var remove=new ClientboundRemoveEntitiesPacket(parts.stream().mapToInt(p->p.entity.getId()).toArray());
