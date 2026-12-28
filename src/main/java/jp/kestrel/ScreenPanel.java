@@ -7,13 +7,16 @@ import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.entity.*;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Fixed-camera controls and drawing units for the workbench. */
+/** Fixed-camera controls and drawing units shared by the phone and workbench. */
 abstract class ScreenPanel {
+    static final NamespacedKey SENSITIVITY=new NamespacedKey("kestrel","cursor_speed");
     static final int WHITE=0xebf6fa, MINT=0x64f4d5, DIM=0xa1bbce, GOLD=0xffba69;
     private static final Display.Brightness LIT=new Display.Brightness(15,15);
     final Player owner;
@@ -26,6 +29,23 @@ abstract class ScreenPanel {
         this.owner=owner;
         hud=ScreenHud.workbench(owner,fov);
         pointer=new BenchPointer(owner.getYaw(),owner.getPitch());
+        configurePointer();
+    }
+
+    static int sensitivity(Player owner) {
+        return owner.getPersistentDataContainer().getOrDefault(SENSITIVITY,PersistentDataType.INTEGER,100);
+    }
+
+    void configurePointer() {
+        var data=owner.getPersistentDataContainer();
+        pointer.configure(sensitivity(owner),!data.has(Handset.Preference.LINEAR.key,PersistentDataType.BYTE));
+        hud.smoothPointer=!data.has(Handset.Preference.RAW.key,PersistentDataType.BYTE);
+    }
+
+    boolean moved(int width,int height) {
+        boolean moved=pointer.move(owner.getYaw(),owner.getPitch(),width,height);
+        if (pointer.recenterPitch()) hud.levelPitch();
+        return moved;
     }
 
     abstract void scroll(int delta);

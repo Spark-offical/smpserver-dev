@@ -223,7 +223,7 @@ final class Workbench extends ScreenPanel {
     }
 
     private void movePointer() {
-        if (!pointer.move(owner.getYaw(),owner.getPitch())) return;
+        if (!moved(544,288)) return;
         if (listing) {
             int row=pointer.row(firstRow,options.size());
             if (row>=0 && row!=cursor()) {

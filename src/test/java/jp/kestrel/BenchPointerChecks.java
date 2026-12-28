@@ -32,6 +32,20 @@ public final class BenchPointerChecks {
         check(phone.move(-175,7,160,304) && phone.over(126,147,42,48));
         check(phone.move(-130,55,160,304) && phone.x==159 && phone.y==303);
         check(phone.move(176,-30,160,304) && phone.x==0 && phone.y==0);
+        var precise=new BenchPointer(0,0);
+        precise.configure(50,true);
+        precise.snap(50,50);
+        check(precise.move(1,0) && precise.x>51 && precise.x<53);
+        float adjusted=precise.x;
+        check(precise.move(11,0) && Math.abs(precise.x-adjusted-30)<.001);
+        precise.configure(200,false);
+        check(precise.move(11,1) && precise.y==62);
+        precise.configure(40,true);
+        check(precise.move(11,70) && precise.recenterPitch());
+        float before=precise.y;
+        check(!precise.move(11,74) && !precise.recenterPitch());
+        check(!precise.move(11,0) && precise.y==before);
+        check(precise.move(11,10) && Math.abs(precise.y-before-24)<.001);
         System.out.println("Workbench and phone pointer checks passed");
     }
 }

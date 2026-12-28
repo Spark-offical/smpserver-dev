@@ -15,16 +15,20 @@ import org.bukkit.persistence.PersistentDataType;
 /** One connected player's phone. Only preferences survive reconnects. */
 final class Handset {
     enum Preference {
-        BAY, SILENT, REJECT;
+        BAY, SILENT, REJECT, RAW, LINEAR;
         final NamespacedKey key=new NamespacedKey("kestrel","phone_"+name().toLowerCase(java.util.Locale.ROOT));
     }
     record Contact(UUID id,String name) {}
     record Message(Contact sender,String text,String time) {}
+    record Exchange(UUID other,String from,String text,String time) {}
+    static final int DM_LIMIT=200;
     static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm");
     static final List<String> QUICK=List.of("今から遊ぼう！","射撃場に集合！","準備できたよ","了解！");
     private final Kestrel plugin;
     private final Player owner;
     private final List<Message> inbox=new ArrayList<>();
+    private final List<Exchange> history=new ArrayList<>();
+    final PhoneDialogs dialogs;
     private long nextSend, started, elapsed;
     boolean unread;
     int revision;
@@ -32,6 +36,7 @@ final class Handset {
     Handset(Kestrel plugin,Player owner) {
         this.plugin=plugin;
         this.owner=owner;
+        dialogs=new PhoneDialogs(owner,this,plugin.pulse);
     }
 
     boolean enabled(Preference pref) {
@@ -55,7 +60,18 @@ final class Handset {
 
     List<Message> messages() { return List.copyOf(inbox); }
 
-    String send(Contact to,int index) {
+    List<Exchange> recent(Contact to) {
+        return history.stream().filter(e->e.other().equals(to.id())).limit(6).toList().reversed();
+    }
+
+    private void remember(Contact other,String from,String text) {
+        if (history.size()>=48) history.removeLast();
+        history.addFirst(new Exchange(other.id(),from,text,LocalTime.now().format(TIME)));
+    }
+
+    String send(Contact to,String input) {
+        String text=PulseFeed.clean(input,DM_LIMIT);
+        if (text.isEmpty()) return "本文を入力してください";
         var other=plugin.handset(to.id());
         if (other==null || other==this || !other.owner.isOnline() ||
                 !owner.canSee(other.owner) || !other.owner.canSee(owner)) return "相手はオフラインです";
@@ -63,13 +79,15 @@ final class Handset {
         long now=System.currentTimeMillis();
         if (now<nextSend) return "少し待ってください";
         nextSend=now+3000;
-        other.receive(contact(),QUICK.get(index));
+        remember(to,"自分",text);
+        other.receive(contact(),text);
         return "送信しました";
     }
 
     void test() { receive(new Contact(null,"KESTREL"),"通知テストです"); }
 
     private void receive(Contact from,String text) {
+        if (from.id()!=null) remember(from,from.name(),text);
         if (inbox.size()>=4) inbox.removeLast();
         inbox.addFirst(new Message(from,text,LocalTime.now().format(TIME)));
         revision++;

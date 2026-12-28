@@ -32,6 +32,7 @@ final class ScreenHud {
     private boolean fixed;
     private PanelInput input;
     private float slide;
+    boolean smoothPointer;
 
     private record Part(Display display, Entity entity, Transformation local) {}
 
@@ -73,9 +74,17 @@ final class ScreenHud {
     // Place the pointer closer than the 3D model. Scale its XY coordinates and size
     // by the same ratio as its depth so its tip stays on the hit-tested panel pixel.
     void pointer(ItemDisplay arrow,float x,float y) {
+        // Let the client draw intermediate frames across one server tick, without
+        // accumulating latency or filtering clicks and scroll snaps on the server.
+        arrow.setInterpolationDuration(smoothPointer && visible?1:0);
+        arrow.setInterpolationDelay(0);
         float ratio=.48f;
         resize(arrow,new Transformation(new Vector3f((x+6-272)*ratio,(144-y-8)*ratio,depth*(1-ratio)/unit),
                 new Quaternionf(),new Vector3f(14*ratio,18*ratio,1),new Quaternionf()));
+    }
+
+    void levelPitch() {
+        owner.getHandle().connection.send(new ClientboundPlayerRotationPacket(0,true,0,false));
     }
 
     void add(Display display) {

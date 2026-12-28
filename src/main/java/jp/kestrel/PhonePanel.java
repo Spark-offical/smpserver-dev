@@ -15,7 +15,7 @@ import org.bukkit.entity.TextDisplay;
 /** The device uses the same local coordinates as the 160 x 304 phone artwork. */
 final class PhonePanel extends ScreenPanel {
     private static final int X=425,Y=34,WIDTH=160,HEIGHT=304,OPEN=8;
-    private static final int BACK=6, HOME_BAR=7;
+    private static final int PULSE=6, BACK=7, HOME_BAR=8;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("M月d日  E曜日",Locale.JAPANESE);
     private static final List<String> APPS=List.of("連絡先","メッセージ","射撃記録","時計","ガイド","設定");
     private enum Page { HOME, CONTACTS, INBOX, RANGE, CLOCK, GUIDE, SETTINGS, SEND }
@@ -33,6 +33,7 @@ final class PhonePanel extends ScreenPanel {
     PhonePanel(Player owner,Handset phone,String weapon,int ammo,int shots,int hits,int bull,int fov) {
         super(owner,fov);
         this.phone=phone;
+        phone.dialogs.attach(this);
         stats=new String[]{weapon+"   /   "+ammo,hits+" / "+shots,shots==0?"—":Math.round(100.0*hits/shots)+"%",String.valueOf(bull)};
         glass=image(X+80,Y+152,WIDTH,HEIGHT,0,null);
         focus=image(X+80,Y+152,42,48,1,null);
@@ -94,7 +95,7 @@ final class PhonePanel extends ScreenPanel {
                 if (messages.isEmpty()) row(0,"受信したメッセージは","ありません");
                 for (int i=0;i<messages.size();i++) {
                     var m=messages.get(i);
-                    row(i,m.sender().name(),m.text());
+                    row(i,m.sender().name(),PulseFeed.preview(m.text(),12));
                 }
             }
             case SEND -> {
@@ -121,8 +122,8 @@ final class PhonePanel extends ScreenPanel {
             }
             case SETTINGS -> {
                 row(0,"壁紙",phone.enabled(BAY)?"ベイサイド":"サンセット");
-                row(1,"通知音",phone.enabled(SILENT)?"OFF":"ON");
-                row(2,"メッセージ受信",phone.enabled(REJECT)?"OFF":"ON");
+                row(1,"カーソル設定","感度  "+sensitivity(owner)+"%");
+                row(2,"通知音・DM受信",phone.enabled(REJECT)?"受信オフ":"受信オン");
                 row(3,"通知テスト","自分に送信");
             }
         }
@@ -142,6 +143,7 @@ final class PhonePanel extends ScreenPanel {
     private int hit() {
         if (pointer.over(80,293,62,13)) return HOME_BAR;
         if (page==Page.HOME) {
+            if (pointer.over(80,237,134,23)) return PULSE;
             for (int i=0;i<6;i++) if (pointer.over(34+i%3*46,147+i/3*53,42,48)) return i;
         } else {
             if (pointer.over(24,43,22,22)) return BACK;
@@ -156,6 +158,11 @@ final class PhonePanel extends ScreenPanel {
         texture(arrow,hover<0?"bench_pointer":"bench_pointer_hot");
         hud.pointer(arrow,X+pointer.x,Y+pointer.y);
         if (hover<0 || hover==HOME_BAR) { texture(focus,null); return; }
+        if (hover==PULSE) {
+            texture(focus,"phone_row");
+            hud.resize(focus,frame(X+80-272,144-Y-237,1,134,23,1));
+            return;
+        }
         boolean home=page==Page.HOME, back=hover==BACK;
         int x=back?24:home?34+hover%3*46:80;
         int y=back?43:home?147+hover/3*53:93+hover*46;
@@ -165,10 +172,11 @@ final class PhonePanel extends ScreenPanel {
 
     void scroll(int delta) {
         if (age<OPEN || delta==0) return;
-        int count=page==Page.HOME?6:5;
+        int count=page==Page.HOME?7:5;
         int pos=hover<0 || hover==HOME_BAR?(delta>0?-1:0):hover==BACK?4:hover;
         do pos=Math.floorMod(pos+delta,count); while (pos!=4 && !active(pos));
-        if (page==Page.HOME) pointer.snap(34+pos%3*46,147+pos/3*53);
+        if (pos==PULSE) pointer.snap(80,237);
+        else if (page==Page.HOME) pointer.snap(34+pos%3*46,147+pos/3*53);
         else if (pos==4) pointer.snap(24,43);
         else pointer.snap(80,93+pos*46);
         drawPointer();
@@ -182,9 +190,25 @@ final class PhonePanel extends ScreenPanel {
         render();
     }
 
-    private void status(String message) {
+    void status(String message) {
         write(subtitle,message,GOLD);
         statusUntil=age+38;
+    }
+
+    void quick(Contact to) {
+        recipient=to;
+        origin=page;
+        open(Page.SEND);
+    }
+
+    void dialogClosed() {
+        ignoreUntil=age+4;
+        render();
+    }
+
+    @Override void close() {
+        phone.dialogs.close();
+        super.close();
     }
 
     boolean back() {
@@ -207,16 +231,16 @@ final class PhonePanel extends ScreenPanel {
         if (i==HOME_BAR) {
             if (page==Page.HOME) return Click.CLOSE;
             open(Page.HOME);
-        } else if (i==BACK) back();
+        } else if (i==PULSE) phone.dialogs.timeline(false,0);
+        else if (i==BACK) back();
         else switch (page) {
             case HOME -> { app=i; open(Page.values()[i+1]); }
             case INBOX, CONTACTS -> {
-                origin=page;
-                recipient=page==Page.INBOX?messages.get(i).sender():contacts.get(i);
-                open(Page.SEND);
+                Contact to=page==Page.INBOX?messages.get(i).sender():contacts.get(i);
+                phone.dialogs.direct(to);
             }
             case SEND -> {
-                String result=phone.send(recipient,i);
+                String result=phone.send(recipient,Handset.QUICK.get(i));
                 open(origin);
                 status(result);
             }
@@ -225,8 +249,10 @@ final class PhonePanel extends ScreenPanel {
                 render();
             }
             case SETTINGS -> {
-                if (i==3) phone.test();
-                else phone.toggle(Handset.Preference.values()[i]);
+                if (i==1) phone.dialogs.cursor();
+                else if (i==2) phone.dialogs.notifications();
+                else if (i==3) phone.test();
+                else phone.toggle(BAY);
                 render();
                 if (i==3) status("テストを送信しました");
             }
@@ -236,7 +262,7 @@ final class PhonePanel extends ScreenPanel {
     }
 
     private void move() {
-        if (pointer.move(owner.getYaw(),owner.getPitch(),WIDTH,HEIGHT)) drawPointer();
+        if (moved(WIDTH,HEIGHT)) drawPointer();
     }
 
     void tick() {

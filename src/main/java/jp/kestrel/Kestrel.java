@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.util.*;
 import java.util.logging.Level;
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
+import io.papermc.paper.connection.PlayerGameConnection;
+import io.papermc.paper.event.player.PlayerCustomClickEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -22,6 +24,20 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Kestrel extends JavaPlugin implements Listener {
     private final Map<UUID,Shooter> users = new HashMap<>();
+    PulseFeed pulse;
+
+    @EventHandler public void phoneAction(PlayerCustomClickEvent event) {
+        if (!event.getIdentifier().namespace().equals("kestrel") ||
+                !(event.getCommonConnection() instanceof PlayerGameConnection connection)) return;
+        var player=connection.getPlayer();
+        var phone=handset(player.getUniqueId());
+        if (phone!=null) phone.dialogs.respond(event.getIdentifier(),event.getDialogResponseView());
+    }
+
+    private void savePulse() {
+        try { if (pulse!=null) pulse.flush(); }
+        catch (IOException e) { getLogger().log(Level.WARNING,"Cannot save PULSE",e); }
+    }
     Handset handset(UUID id) {
         Shooter s=users.get(id);
         return s==null?null:s.phone;
@@ -37,6 +53,12 @@ public final class Kestrel extends JavaPlugin implements Listener {
             getLogger().severe("Requires -Dkestrel.range=true and server-ip=127.0.0.1 in the dedicated range server.");
             getServer().getPluginManager().disablePlugin(this);
             return;
+        }
+        try {
+            pulse=new PulseFeed(getDataFolder().toPath().resolve("pulse.json"));
+            getServer().getScheduler().runTaskTimer(this,this::savePulse,100,100);
+        } catch (IOException | RuntimeException ex) {
+            getLogger().log(Level.WARNING,"PULSE unavailable. Existing posts will not be overwritten.",ex);
         }
         world = getServer().getWorlds().getFirst();
         Range.build(world);
@@ -62,6 +84,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
 
     @Override public void onDisable() {
+        savePulse();
         for (Player p:getServer().getOnlinePlayers()) ObserverGrip.remove(p);
         for (Shooter s: users.values()) s.close();
         users.clear();
@@ -99,7 +122,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("Shift＋F  武器カスタム　マウスかホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
-        p.sendMessage("Shift＋Q  スマホ  /phone　連絡先・メッセージ・射撃記録・時計・ガイド・設定");
+        p.sendMessage("Shift＋Q  スマホ  /phone　連絡先からDM、PULSEで投稿、設定でカーソル調整");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
 
