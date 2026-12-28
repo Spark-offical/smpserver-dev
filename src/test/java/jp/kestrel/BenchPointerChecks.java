@@ -27,6 +27,11 @@ public final class BenchPointerChecks {
         p.snap(140,229);
         check(!p.move(35,0) && p.y==229);
         check(p.move(35,-1) && p.y==223);
-        System.out.println("Workbench pointer checks passed");
+        var phone=new BenchPointer(176,0);
+        phone.snap(80,103);
+        check(phone.move(-175,7,160,304) && phone.over(126,147,42,48));
+        check(phone.move(-130,55,160,304) && phone.x==159 && phone.y==303);
+        check(phone.move(176,-30,160,304) && phone.x==0 && phone.y==0);
+        System.out.println("Workbench and phone pointer checks passed");
     }
 }

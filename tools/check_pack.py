@@ -19,6 +19,20 @@ with zipfile.ZipFile(pack) as z:
     paths=set(z.namelist())
     assert len(paths)==len(z.namelist()) and z.testzip() is None
     assert root+'items/k9.json' not in paths
+    phone={'dusk':(320,608),'bay':(320,608),'app':(320,608),'focus':(84,96),
+           'row':(268,80),'back':(44,44),'dot':(24,24)}
+    for suffix in [*phone,'hand']:
+        name='phone_'+suffix
+        item=json.loads(z.read(root+'items/'+name+'.json'))
+        assert item['model']['model']=='kestrel:'+name
+        obj=json.loads(z.read(root+'models/'+name+'.json'))
+        tex=obj['textures']['screen']
+        assert tex=='kestrel:item/'+('phone_dusk' if suffix=='hand' else name)
+        if suffix=='hand':
+            assert 'thirdperson_righthand' in obj['display']
+            continue
+        png=z.read(root+'textures/item/'+name+'.png')
+        assert struct.unpack('>IIBB',png[16:26])==(*phone[suffix],8,6),name
     # UI textures use one unfiltered RGB stream. Inspect its signature and rows as well as the ZIP.
     panels={'workbench':(1088,576),'workbench_single':(1088,576)}
     for style in ('row','cursor','field'):

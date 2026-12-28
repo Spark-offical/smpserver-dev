@@ -271,6 +271,26 @@ def generate_weapon(spec, key=None):
         'fallback':idle,'entries':entries}})
     write('items/brass.json',{'model':model('case')})
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
+def phone_models():
+    # PNGs are checked in so a normal pack build doesn't need Pillow or system fonts.
+    for suffix in ('dusk','bay','app','focus','row','back','dot','hand'):
+        name='phone_'+suffix
+        hand=suffix=='hand'
+        texture='kestrel:item/'+('phone_dusk' if hand else name)
+        face=dict(uv=[0,0,16,16],texture='#screen')
+        faces=dict(north=face,south=face)
+        if hand:
+            for side in ('up','down','east','west'):
+                faces[side]=dict(uv=[5,0.16,6,0.22],texture='#screen')
+        bounds=([4,0,7.4],[12,16,8.6]) if hand else ([0,0,7.99],[16,16,8.01])
+        obj=dict(textures=dict(screen=texture,particle=texture),
+                 elements=[{'from':bounds[0],'to':bounds[1],'shade':False,'light_emission':12,'faces':faces}])
+        if hand:
+            obj['display']={'thirdperson_'+side+'hand':dict(rotation=[-28,0,0],translation=[0,2,-1],scale=[.48]*3)
+                            for side in ('right','left')}
+        write('models/'+name+'.json',obj)
+        write('items/'+name+'.json',dict(model=dict(type='minecraft:model',model='kestrel:'+name)))
+
 def generate(snapshot=None):
     from catalog import load, MODELS
     weapons=(json.loads(snapshot.read_text(encoding="utf-8")) if snapshot else load())["weapons"]
@@ -279,6 +299,7 @@ def generate(snapshot=None):
     from reticle import generate as reticles
     atlas()
     workbench.panel(resource,write)
+    phone_models()
     hide_vanilla_crosshair()
     reticles(weapons,resource)
     silhouettes=[]

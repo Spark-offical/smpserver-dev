@@ -81,7 +81,7 @@ def load(root=CONTENT):
                         'recoil hipSpread aimSpread zoom scope tone')
         key = file.stem
         check(file, 'filename', key not in ('ads', 'scope', 'case', 'brass', 'k9') and
-              not key.startswith(('bench_', 'workbench')) and not key.endswith('_held'), 'a non-reserved ID')
+              not key.startswith(('bench_', 'workbench', 'phone_')) and not key.endswith('_held'), 'a non-reserved ID')
         label(file, w, 10)
         check(file, 'name', re.fullmatch('[A-Z0-9-]+', w['name']), 'uppercase A-Z, digits or -')
         for attr, choices in [('category', HIP), ('model', MODELS), ('mode', ('SEMI', 'AUTO', 'PUMP', 'BOLT'))]:

@@ -15,6 +15,10 @@ final class BenchPointer {
     }
 
     boolean move(float nextYaw,float nextPitch) {
+        return move(nextYaw,nextPitch,544,288);
+    }
+
+    boolean move(float nextYaw,float nextPitch,int width,int height) {
         if (!Float.isFinite(nextYaw) || !Float.isFinite(nextPitch)) return false;
         // An extreme opening pitch is recentered once behind the fixed camera.
         if (leveling && Math.abs(nextPitch)<40) {
@@ -27,8 +31,8 @@ final class BenchPointer {
         yaw=nextYaw;
         pitch=nextPitch;
         if (Math.abs(dx)+Math.abs(dy)<.001f) return false;
-        x=Math.clamp(x+dx*SPEED,0f,543f);
-        y=Math.clamp(y+dy*SPEED,0f,287f);
+        x=Math.clamp(x+dx*SPEED,0f,width-1f);
+        y=Math.clamp(y+dy*SPEED,0f,height-1f);
         mouse=true;
         return true;
     }

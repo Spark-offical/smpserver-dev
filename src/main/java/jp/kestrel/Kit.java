@@ -71,7 +71,7 @@ final class Kit {
         return false;
     }
 
-    static final int WORKBENCH=120;
+    static final int WORKBENCH=120, PHONE=121;
 
     static void setParts(ItemStack item,java.util.Map<Loadout.Part,Loadout.Attachment> parts) {
         var current=item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
@@ -88,7 +88,7 @@ final class Kit {
         item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
         // First-person camera overlays are drawn in screen space after the
         // hand pass. No player motion, item transform or view bob enters here.
-        if (!packReady || pose==WORKBENCH || (pose>=10 && pose<96)) {
+        if (!packReady || pose==WORKBENCH || pose==PHONE || (pose>=10 && pose<96)) {
             item.unsetData(DataComponentTypes.EQUIPPABLE);
             return;
         }

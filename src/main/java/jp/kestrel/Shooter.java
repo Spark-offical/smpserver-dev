@@ -51,9 +51,11 @@ final class Shooter {
         deck=new Deck(plugin,player);
         bar=new ArsenalBar(plugin,player);
         input=new MiningInput(player);
+        phone=new Handset(plugin,player);
     }
 
     final Loadout loadout=new Loadout();
+    final Handset phone;
     private ScreenPanel workbench;
     private int ignoreUseUntil,benchFov=70;
     boolean editing() { return workbench!=null; }
@@ -74,6 +76,30 @@ final class Shooter {
         if (!Kit.isGun(stack)) return;
         Kit.setParts(stack,loadout.mounted.get(weapon));
         player.getInventory().setItemInMainHand(stack);
+    }
+    void ignoreDrop() {
+        ignoreSwingUntil=clock+5;
+        if (editing()) workbench.ignoreDropSwing();
+    }
+
+    void togglePhone() {
+        if (workbench instanceof PhonePanel) { closeBench(); return; }
+        if (!packReady) {
+            player.sendMessage("スマホには専用リソースパックが必要です。 /range pack で再取得できます。");
+            return;
+        }
+        if (!held() || player.isDead()) { player.sendMessage("銃を持ってスマホを開いてください。"); return; }
+        if (editing() || loadout.menu!=null || reload>=0 || cooldown>0 || zoomed || input.pressed(clock)) {
+            player.sendActionBar(ink("操作を終えてからスマホを開いてください",AMBER));
+            return;
+        }
+        inspect=-1;
+        release();
+        player.closeInventory();
+        deck.close();
+        bar.close();
+        pose(Kit.PHONE);
+        workbench=new PhonePanel(player,phone,weapon.toString(),ammo,shots,hits,criticals,benchFov);
     }
     void customize() {
         if (editing()) { closeBench(); return; }
@@ -210,8 +236,8 @@ final class Shooter {
     // Vanilla also sends a main-hand swing after dropping an item. Disarm the
     // fallback now, before Bukkit restores the cancelled drop to the slot.
     void dropInspect() {
-        if (editing()) { workbench.ignoreDropSwing(); return; }
-        ignoreSwingUntil=clock+4;
+        ignoreDrop();
+        if (editing()) return;
         if (reload>=0) return;
         release();
         inspect=0;

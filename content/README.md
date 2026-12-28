@@ -16,7 +16,7 @@ VX-7 は AKM の外見を使う24発のセミオートです。V2 は AKM と VX
 
 ## 武器
 
-[akm.json](weapons/akm.json) をコピーする場合、最低限 **ファイル名・name・order** を変更します。2〜9丁まで登録でき、全て射撃場のホットバーに並びます。UI用に予約した `bench_`・`workbench` で始まるIDは使えません。
+[akm.json](weapons/akm.json) をコピーする場合、最低限 **ファイル名・name・order** を変更します。2〜9丁まで登録でき、全て射撃場のホットバーに並びます。UI用に予約した `bench_`・`workbench`・`phone_` で始まるIDは使えません。
 
 | 項目 | 設定 |
 |---|---|

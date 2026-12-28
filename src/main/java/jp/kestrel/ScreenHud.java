@@ -31,6 +31,7 @@ final class ScreenHud {
     private boolean visible;
     private boolean fixed;
     private PanelInput input;
+    private float slide;
 
     private record Part(Display display, Entity entity, Transformation local) {}
 
@@ -97,12 +98,17 @@ final class ScreenHud {
         }
     }
 
+    void slideFromBottom(float remaining) {
+        slide=remaining;
+        for (Part part:parts) position(part);
+    }
+
     private void position(Part part) {
         if (Float.isNaN(lastPitch)) return;
         // The passenger attaches at the top of the player. Express the vertical
         // correction back to eye height in the camera's coordinate system.
         double angle=Math.toRadians(lastPitch);
-        Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,top,0).mul(unit);
+        Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,top-slide,0).mul(unit);
         if (!centered) offset.z*=.18f;
         offset.y-=lastHeight*(float)Math.cos(angle);
         offset.z-=depth+lastHeight*(float)Math.sin(angle);

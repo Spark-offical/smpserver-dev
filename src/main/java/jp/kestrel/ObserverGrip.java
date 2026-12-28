@@ -46,10 +46,14 @@ final class ObserverGrip extends ChannelDuplexHandler {
                 if (slot.getFirst()!=EquipmentSlot.MAINHAND || !gun.is(Items.LIGHT)) continue;
                 Identifier model=HELD.get(gun.get(DataComponents.ITEM_MODEL));
                 if (model==null) continue;
-                var visual=new ItemStack(Items.CROSSBOW);
-                visual.set(DataComponents.ITEM_MODEL,model);
-                visual.set(DataComponents.CHARGED_PROJECTILES,ChargedProjectiles.of(new ItemStack(Items.ARROW)));
-                visual.set(DataComponents.CUSTOM_MODEL_DATA,gun.get(DataComponents.CUSTOM_MODEL_DATA));
+                var data=gun.get(DataComponents.CUSTOM_MODEL_DATA);
+                boolean phone=data!=null && !data.floats().isEmpty() && data.floats().getFirst()==Kit.PHONE;
+                var visual=new ItemStack(phone?Items.PAPER:Items.CROSSBOW);
+                visual.set(DataComponents.ITEM_MODEL,phone?Identifier.parse("kestrel:phone_hand"):model);
+                if (!phone) {
+                    visual.set(DataComponents.CHARGED_PROJECTILES,ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+                    visual.set(DataComponents.CUSTOM_MODEL_DATA,data);
+                }
                 var copy=new ArrayList<>(slots);
                 copy.set(i,Pair.of(EquipmentSlot.MAINHAND,visual));
                 msg=new ClientboundSetEquipmentPacket(equipment.getEntity(),copy);

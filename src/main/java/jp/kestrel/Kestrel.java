@@ -22,6 +22,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class Kestrel extends JavaPlugin implements Listener {
     private final Map<UUID,Shooter> users = new HashMap<>();
+    Handset handset(UUID id) {
+        Shooter s=users.get(id);
+        return s==null?null:s.phone;
+    }
     private World world;
     private ItemDisplay showcase;
     private LocalPack pack;
@@ -95,6 +99,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("Shift＋F  武器カスタム　マウスかホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
+        p.sendMessage("Shift＋Q  スマホ  /phone　連絡先・メッセージ・射撃記録・時計・ガイド・設定");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
 
@@ -183,7 +188,13 @@ public final class Kestrel extends JavaPlugin implements Listener {
         e.setCancelled(true);
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
-        s.dropInspect();
+        if (e.getPlayer().isSneaking()) {
+            // Bukkit restores the cancelled drop after the event. Suppress its companion swing now.
+            s.ignoreDrop();
+            getServer().getScheduler().runTask(this,()->{
+                if (users.get(e.getPlayer().getUniqueId())==s) s.togglePhone();
+            });
+        } else s.dropInspect();
     }
     @EventHandler public void closeMenu(org.bukkit.event.inventory.InventoryCloseEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
@@ -212,6 +223,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (!(src instanceof Player p)) { src.sendMessage("RANGE 01  "+ users.size()+" player(s)"); return true; }
         Shooter s=users.get(p.getUniqueId());
         if (s==null) return true;
+        if (cmd.getName().equals("phone")) { s.togglePhone(); return true; }
         if (s.editing()) s.closeBench();
         if (cmd.getName().equals("guns")) {
             s.configureBar(args.length==0?"":args[0].toLowerCase(Locale.ROOT));
@@ -229,6 +241,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return true;
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String name,String[] a) {
+        if (c.getName().equals("phone")) return List.of();
         if (c.getName().equals("guns")) return a.length==1 ?
                 List.of("auto","screen").stream().filter(v->v.startsWith(a[0])).toList() : List.of();
         if (a.length==2 && "ui".equalsIgnoreCase(a[0]))
