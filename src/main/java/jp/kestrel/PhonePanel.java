@@ -551,7 +551,7 @@ final class PhonePanel extends ScreenPanel {
         boolean reset=!pointer.mouse || next==Page.CONFIRM || next==Page.CHECK_PHOTO;
         if (reset) pointer.snap(80,60);
         if (page==Page.CAMERA) {
-            camera=new CityCamera(owner,owner.getEyeLocation());
+            camera=new CityCamera(owner,hud.phoneEye());
         }
         render();
         if (reset && page==Page.HOME) {
@@ -690,7 +690,7 @@ final class PhonePanel extends ScreenPanel {
                 if (i==1) { fromCamera=true; open(Page.ALBUM); }
                 else if (i==2) {
                     snapshot=null;
-                    camera=new CityCamera(owner,owner.getEyeLocation());
+                    camera=new CityCamera(owner,hud.phoneEye());
                     render();
                 } else if (!phone.startCamera()) status("少し待ってください");
                 else {
@@ -758,7 +758,7 @@ final class PhonePanel extends ScreenPanel {
         }
         if (input.changed() && page==Page.CAMERA) {
             snapshot=null;
-            camera=new CityCamera(owner,owner.getEyeLocation());
+            camera=new CityCamera(owner,hud.phoneEye());
             render();
         }
         boolean moved=pointer.shift(input.dx(),input.dy(),WIDTH,HEIGHT);
@@ -768,6 +768,7 @@ final class PhonePanel extends ScreenPanel {
 
     void tick() {
         age++;
+        hud.walk();
         // Recover if vanilla interrupted item use (inventory, focus loss or replacement).
         if (!hud.phoneLook.looking() || owner.hasActiveItem()) inactive=0;
         else if (++inactive>=7) hud.phoneLook.release(System.nanoTime());

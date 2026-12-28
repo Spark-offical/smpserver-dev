@@ -1,12 +1,12 @@
 package jp.kestrel;
 
-/** Mouse deltas arrive on the connection thread. Only the game thread consumes them. */
+/** Raw mouse angles belong to the local player. Only right drags turn the phone's camera. */
 final class PhoneLook {
     record Sample(float dx,float dy,boolean looking,boolean changed,boolean back) {}
-    private float yaw,pitch,lastYaw,lastPitch,dx,dy,travel,resetYaw,resetPitch;
-    private long pressed,requested;
-    private boolean held,changed,back,waiting;
-    private int token;
+    record Facing(float yaw,float pitch) {}
+    private float yaw,pitch,lastYaw,lastPitch,dx,dy,travel;
+    private long pressed;
+    private boolean held,changed,back,leveling;
 
     PhoneLook(float yaw,float pitch) {
         this.yaw=lastYaw=yaw;
@@ -33,39 +33,33 @@ final class PhoneLook {
         else changed=true;
     }
 
-    // The pong immediately before a rotation marks the boundary between old
-    // in-flight look samples and the new coordinate origin on the client.
-    synchronized boolean acknowledge(int id) {
-        if (!waiting || token!=id) return false;
-        waiting=false;
-        lastYaw=resetYaw;
-        lastPitch=resetPitch;
+    // Keep headroom for vertical movement without ever turning the visible camera.
+    synchronized boolean levelInput() {
+        if (leveling || Math.abs(lastPitch)<60) return false;
+        leveling=true;
         return true;
     }
 
-    record Rotation(float yaw,float pitch,int correction) {}
-    synchronized Rotation rotate(float y,float p,long now) {
+    synchronized void rotate(float y,float p) {
+        if (!Float.isFinite(y) || !Float.isFinite(p)) return;
         float x=wrap(y-lastYaw),v=p-lastPitch;
+        if (leveling && Math.abs(p)<.001f) {
+            leveling=false;
+            v=0;
+        }
         lastYaw=y;
         lastPitch=p;
         if (held) {
             travel+=Math.abs(x)+Math.abs(v);
-            yaw=y;
-            pitch=p;
-            return null;
+            yaw=wrap(yaw+x);
+            pitch=Math.clamp(pitch+v,-90f,90f);
+        } else {
+            dx+=x;
+            dy+=v;
         }
-        dx+=x;
-        dy+=v;
-        if (Math.abs(wrap(y-yaw))+Math.abs(p-pitch)<.0001f) return null;
-        if (waiting && now-requested<500_000_000L) return new Rotation(yaw,pitch,0);
-        waiting=true;
-        requested=now;
-        resetYaw=yaw;
-        resetPitch=pitch;
-        token=java.util.concurrent.ThreadLocalRandom.current().nextInt(Integer.MIN_VALUE,-100000);
-        return new Rotation(yaw,pitch,token);
     }
 
+    synchronized Facing facing() { return new Facing(yaw,pitch); }
     synchronized boolean looking() { return held; }
 
     synchronized Sample take() {

@@ -10,19 +10,29 @@ public final class BenchPointerChecks {
         handheld.snap(80,100);
         check(handheld.move(90,52,160,304) && handheld.y==82);
         var look=new PhoneLook(179,10);
-        var reset=look.rotate(-179,15,10);
-        check(reset.yaw()==179 && reset.pitch()==10 && reset.correction()!=0);
-        check(look.rotate(-178,16,11).correction()==0);
-        check(look.acknowledge(reset.correction()));
-        check(look.rotate(179,10,12)==null);
+        var original=look.facing();
+        look.rotate(-179,15);
+        look.rotate(-178,16);
         var movement=look.take();
-        check(movement.dx()==3 && movement.dy()==6);
+        check(movement.dx()==3 && movement.dy()==6 && look.facing().equals(original));
+        for (int i=0;i<45;i++) {
+            look.rotate(-178+i,16+i);
+            check(look.facing().equals(original));
+        }
+        check(look.levelInput() && !look.levelInput());
+        look.take();
+        look.rotate(-134,0);
+        check(look.take().dy()==0 && look.facing().equals(original));
         look.press(13);
-        check(look.rotate(-165,35,14)==null && look.take().looking());
+        look.rotate(-134,0);
+        check(look.facing().equals(original) && look.take().looking());
+        look.rotate(-121,19);
         look.release(15);
         var drag=look.take();
         check(drag.changed() && !drag.back() && drag.dx()==0 && drag.dy()==0);
-        check(look.rotate(-164,36,16).yaw()==-165);
+        check(look.facing().equals(new PhoneLook.Facing(-168,29)));
+        look.rotate(-120,20);
+        check(look.facing().equals(new PhoneLook.Facing(-168,29)));
         look.press(17);
         look.release(18);
         check(look.take().back() && !look.take().back());
