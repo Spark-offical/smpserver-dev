@@ -17,7 +17,7 @@ record Catalog(List<Gun> weapons, List<Accessory> attachments) {
                float tone, boolean starter, int weight) {}
     record Rarity(String name, String color) {}
     record Accessory(String id, String name, String slot, Rarity rarity, Set<String> weapons,
-                     int reduction, int weight) {}
+                     int reduction, int weight, int mass) {}
 
     static final Catalog DATA=read();
 

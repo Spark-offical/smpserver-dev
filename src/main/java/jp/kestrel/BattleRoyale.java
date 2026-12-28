@@ -41,7 +41,9 @@ final class BattleRoyale {
         return List.copyOf(pool);
     }
     private static final BoundingBox BUTTON=new BoundingBox(.04,81.02,4.72,.96,81.98,5.03);
-    private record Pickup(Item item,Weapon gun,Loadout.Attachment part) {}
+    record Pickup(Item item,Weapon gun,Loadout.Attachment part,int rounds) {}
+    // The owner can pick a discarded item manually, but never auto-grabs it while standing over it.
+    private final Map<Pickup,UUID> discarded=new HashMap<>();
     private static final class Runner {
         final Loadout kit=new Loadout();
         final BossBar hud=BossBar.bossBar(Component.empty(),1,BossBar.Color.GREEN,BossBar.Overlay.PROGRESS);
@@ -97,12 +99,17 @@ final class BattleRoyale {
         for (Player p:world.getPlayers()) tell(p,message);
     }
     void command(Player p,String action) {
+        if ("bag".equals(action)) {
+            if (active(p)) plugin.users.get(p.getUniqueId()).openBag();
+            else tell(p,"バッグは対戦中・下見中に使えます。/br join で参加");
+            return;
+        }
         if ("leave".equals(action)) { leave(p,false); return; }
         if ("status".equals(action)) {
             tell(p,live.isEmpty()?"参加受付 "+queue.size()+"/5  /br join で参加":practice?"下見中  /br join で対戦受付へ":"試合中  残り "+live.size()+"人");
             return;
         }
-        if (!"join".equals(action)) { tell(p,"/br join  ・  /br leave  ・  /br status"); return; }
+        if (!"join".equals(action)) { tell(p,"/br join  ・  /br leave  ・  /br status  ・  /br bag"); return; }
         if (depot.failed) { tell(p,"マップを準備できません。"); return; }
         if (active(p)) { tell(p,"/br leave で射撃場へ戻ります。"); return; }
         if (practice&&!live.isEmpty()) {
@@ -159,7 +166,8 @@ final class BattleRoyale {
             p.showBossBar(runner.hud);
             p.showTitle(Title.title(Component.text(practice?"DEPOT 02":"BATTLE ROYALE",NamedTextColor.AQUA),
                     Component.text(practice?"下見モード  /br leave で帰還":"5秒間はダメージ無効",NamedTextColor.WHITE)));
-            tell(p,"物資に近づくと拾います。1〜"+Weapon.ALL.length+"で銃選択、Shift＋Fでパーツ着脱。");
+            tell(p,"Shift＋Q  バッグ  /  1・2  武器切替  /  Shift＋F  カスタム");
+            tell(p,"近づくと自動回収。武器が2枠埋まったらバッグで交換。/br bag");
             tell(p,practice?"もう1人参加すると対戦受付に戻ります。":"赤線の外はダメージ。緑線が次の安全地帯です。");
         }
         queue.clear();
@@ -182,6 +190,10 @@ final class BattleRoyale {
     }
 
     private void drop(Location loc,Weapon gun,Loadout.Attachment part) {
+        spawnLoot(loc,gun,part,gun==null?0:gun.capacity,null);
+    }
+
+    private void spawnLoot(Location loc,Weapon gun,Loadout.Attachment part,int rounds,Player owner) {
         String name=gun!=null?gun.toString():part!=null?part.rarity+"  "+part.name:"救急キット +35";
         ItemStack stack=gun!=null?Kit.gun(gun,false):ItemStack.of(part!=null?part.slot.icon:Material.GOLDEN_APPLE);
         if (part!=null) stack.editMeta(meta->{
@@ -200,32 +212,101 @@ final class BattleRoyale {
             it.customName(Component.text(name,part!=null?net.kyori.adventure.text.format.TextColor.color(part.color):gun!=null?NamedTextColor.GOLD:NamedTextColor.GREEN));
             it.setCustomNameVisible(true);
         });
-        loot.add(new Pickup(item,gun,part));
+        var entry=new Pickup(item,gun,part,rounds);
+        loot.add(entry);
+        if (owner!=null) discarded.put(entry,owner.getUniqueId());
+    }
+
+    int hp(Player p) { return live.get(p).hp; }
+
+    private boolean reachable(Player p,Pickup pick,double radius) {
+        if (!pick.item.isValid() || p.getWorld()!=world) return false;
+        var at=pick.item.getLocation();
+        if (at.distanceSquared(p.getLocation())>radius*radius) return false;
+        var eye=p.getEyeLocation();
+        var delta=at.toVector().subtract(eye.toVector());
+        return delta.lengthSquared()<=.01 ||
+                world.rayTraceBlocks(eye,delta,delta.length(),FluidCollisionMode.NEVER,true)==null;
+    }
+
+    List<Pickup> nearby(Player p) {
+        return loot.stream().filter(l->reachable(p,l,3.5)).toList();
+    }
+
+    private void consume(Pickup pick) {
+        loot.remove(pick);
+        discarded.remove(pick);
+        pick.item.remove();
+    }
+
+    boolean heal(Player p) {
+        Runner r=live.get(p);
+        if (r==null || r.hp<=0 || r.hp>=100 || !r.kit.take(null)) return false;
+        r.hp=Math.min(100,r.hp+35);
+        p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.3f,1.8f);
+        return true;
+    }
+
+    // Validate the same world entity at commit time, even when another player has the list open.
+    boolean claim(Player p,Pickup pick,int target) {
+        Runner r=live.get(p);
+        if (r==null || r.hp<=0 || !loot.contains(pick) || !reachable(p,pick,3.5)) return false;
+        var s=plugin.users.get(p.getUniqueId());
+        var kit=r.kit;
+        if (pick.gun!=null) {
+            Weapon old=kit.gun(target);
+            if (!kit.place(target,pick.gun)) return false;
+            if (old!=null) releaseGun(p,s,old);
+            s.syncGuns(pick.gun,pick.rounds);
+        } else if (target>=0) {
+            Weapon gun=kit.gun(target);
+            if (gun==null || !kit.equipLoose(gun,pick.part)) return false;
+            s.syncGuns(null,0);
+        } else if (!kit.collect(pick.part)) return false;
+        consume(pick);
+        return true;
+    }
+
+    private void releaseGun(Player p,Shooter s,Weapon gun) {
+        spawnLoot(p.getLocation(),gun,null,s.rounds(gun),p);
+        for (var part:s.kit.mounted.get(gun).values()) discard(p,part);
+        s.kit.mounted.get(gun).clear();
+    }
+
+    boolean discardGun(Player p,Weapon gun) {
+        var s=plugin.users.get(p.getUniqueId());
+        if (s.kit.weapons.size()<2 || !s.kit.weapons.remove(gun)) return false;
+        releaseGun(p,s,gun);
+        s.syncGuns(null,0);
+        return true;
+    }
+
+    void discard(Player p,Loadout.Attachment part) {
+        spawnLoot(p.getLocation(),null,part,0,p);
     }
 
     private void pickup(Player p,Runner r,Location here) {
-        for (var it=loot.iterator();it.hasNext();) {
-            Pickup pick=it.next();
-            if (!pick.item.isValid()) { it.remove(); continue; }
-            Location at=pick.item.getLocation();
-            if (at.distanceSquared(here)>2.25) continue;
-            var delta=at.toVector().subtract(p.getEyeLocation().toVector());
-            if (delta.lengthSquared()>.01 && world.rayTraceBlocks(p.getEyeLocation(),delta,delta.length(),FluidCollisionMode.NEVER,true)!=null) continue;
+        var shooter=plugin.users.get(p.getUniqueId());
+        if (shooter.bag()!=null) return;
+        for (var pick:List.copyOf(loot)) {
+            if (!pick.item.isValid()) { consume(pick); continue; }
+            if (p.getUniqueId().equals(discarded.get(pick))) {
+                if (pick.item.getLocation().distanceSquared(here)<=12.25) continue;
+                discarded.remove(pick);
+            }
+            if (!reachable(p,pick,1.5)) continue;
             String msg;
             if (pick.gun!=null) {
-                if (!r.kit.weapons.add(pick.gun)) continue;
-                plugin.users.get(p.getUniqueId()).give(pick.gun);
-                msg=pick.gun+"  ["+(pick.gun.slot+1)+"] で装備";
-            } else if (pick.part!=null) {
-                r.kit.collect(pick.part);
-                msg=pick.part.name+"  Shift＋F で装着";
-            } else {
-                if (r.hp>=100) continue;
+                if (shooter.editing() || r.kit.weapons.size()>=2 || !claim(p,pick,1)) continue;
+                msg=pick.gun+"  [2] で装備";
+            } else if (pick.part==null && r.hp<100) {
                 r.hp=Math.min(100,r.hp+35);
+                consume(pick);
                 msg="回復  HP "+r.hp;
+            } else {
+                if (!claim(p,pick,-1)) continue;
+                msg=pick.part==null?"救急キット  Shift＋Q で使用":pick.part.name+"  Shift＋F で装着";
             }
-            pick.item.remove();
-            it.remove();
             tell(p,"＋ "+msg);
             p.playSound(here,Sound.ENTITY_ITEM_PICKUP,.6f,1.25f);
         }
@@ -283,7 +364,9 @@ final class BattleRoyale {
             if (r.hp>0) continue;
             Location at=p.getLocation();
             if (depot.inside(at)) {
-                for (Weapon gun:r.kit.weapons) if(gun!=Weapon.STARTER) drop(at,gun,null);
+                for (Weapon gun:r.kit.weapons) if(gun!=Weapon.STARTER)
+                    spawnLoot(at,gun,null,plugin.users.get(p.getUniqueId()).rounds(gun),null);
+                for (int i=0;i<r.kit.meds;i++) drop(at,null,null);
                 for (var parts:r.kit.mounted.values()) for (var part:parts.values()) drop(at,null,part);
                 r.kit.bag.forEach((part,count)->{for(int i=0;i<count;i++) drop(at,null,part);});
             }
@@ -344,6 +427,7 @@ final class BattleRoyale {
     private void cleanup() {
         for (Pickup l:loot) l.item.remove();
         loot.clear();
+        discarded.clear();
         practice=false;
         circle=null;
         updateBoard();

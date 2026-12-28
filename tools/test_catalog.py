@@ -41,7 +41,8 @@ class CatalogTest(unittest.TestCase):
                                            dict(capacity=True), dict(scope='false'), dict(model='missing'),
                                            dict(reloadTick=10), dict(weight=-1)]),
             ('attachments/v2.json', self.part, [dict(reduction=100), dict(weapons=['start']),
-                                                dict(weapons=['typo']), dict(rarity='missing')])
+                                                dict(weapons=['typo']), dict(rarity='missing'),
+                                                dict(mass=0), dict(mass=13), dict(mass=True), dict(mass=1.5)])
         ]:
             for edit in edits:
                 with self.subTest(edit=edit):
@@ -49,6 +50,21 @@ class CatalogTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         load(self.root)
             self.put(path, **base)
+
+    def test_storage_mass_is_independent_of_spawn_weight(self):
+        legacy = dict(self.part, name='Legacy', weight=0)
+        legacy.pop('mass', None)
+        self.put('attachments/legacy.json', **legacy)
+        self.put('attachments/heavy.json', **dict(self.part, name='Heavy', weight=1, mass=12))
+        items = {a['id']: a for a in load(self.root)['attachments']}
+        self.assertEqual(items['legacy']['mass'], 1)
+        self.assertEqual(items['heavy']['mass'], 12)
+        self.assertEqual(items['heavy']['weight'], 1)
+
+    def test_reserved_backpack_assets(self):
+        self.put('weapons/bag_board.json', **dict(self.gun, name='BOARD', order=3))
+        with self.assertRaisesRegex(ValueError, 'non-reserved ID'):
+            load(self.root)
 
     def test_hotbar_limit(self):
         for i in range(6):

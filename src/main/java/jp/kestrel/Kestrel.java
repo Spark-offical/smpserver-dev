@@ -166,10 +166,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
             if (dst!=slot) {
                 e.setCancelled(true);
                 if (dst!=e.getPreviousSlot()) {
-                    s.switchSlot(Weapon.at(dst));
+                    s.switchSlot(s.kit.gun(dst));
                     e.getPlayer().getInventory().setHeldItemSlot(dst);
                 }
-            } else s.switchSlot(Weapon.at(dst));
+            } else s.switchSlot(s.kit.gun(dst));
             return;
         }
         // Vanilla scroll wraps over nine slots. Fold the unused part back into the available roster.
@@ -202,16 +202,32 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (!Kit.isGun(e.getItemDrop().getItemStack())) return;
         e.setCancelled(true);
         var s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null) s.dropInspect();
+        if (s==null) return;
+        s.dropInspect();
+        // Bukkit restores the cancelled item after this event. Open on the next tick.
+        if (s.kit!=null && e.getPlayer().isSneaking()) {
+            var round=s.kit;
+            getServer().getScheduler().runTask(this,()->{
+                if (s.kit==round && e.getPlayer().isOnline()) s.openBag();
+            });
+        }
     }
     @EventHandler public void closeMenu(org.bukkit.event.inventory.InventoryCloseEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
+        if (s!=null && s.bag()!=null && e.getInventory().equals(s.bag().fallback)) {
+            s.bag().closingInventory=true;
+            s.closeBench();
+        }
         if (s!=null && e.getInventory()==s.inventory().menu) s.inventory().menu=null;
     }
     @EventHandler public void click(InventoryClickEvent e) {
         Shooter s=users.get(e.getWhoClicked().getUniqueId());
         if (s!=null && (s.kit!=null || s.editing() || s.inventory().menu!=null)) {
             e.setCancelled(true);
+            if (s.bag()!=null && e.getInventory().equals(s.bag().fallback) && e.getRawSlot()>=0 && e.getRawSlot()<54) {
+                s.bag().inventoryClick(e.getRawSlot(),e.isRightClick());
+                return;
+            }
             if (s.inventory().menu==e.getInventory() && e.getClick()==org.bukkit.event.inventory.ClickType.LEFT) {
                 s.inventory().toggle((Player)e.getWhoClicked(),e.getRawSlot());
                 s.updateParts();
@@ -257,7 +273,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return true;
     }
     @Override public List<String> onTabComplete(CommandSender s,Command c,String name,String[] a) {
-        if (c.getName().equals("br")) return a.length==1 ? List.of("join","leave","status") : List.of();
+        if (c.getName().equals("br")) return a.length==1 ? List.of("join","leave","status","bag") : List.of();
         if (c.getName().equals("guns")) return a.length==1 ?
                 List.of("auto","screen").stream().filter(v->v.startsWith(a[0])).toList() : List.of();
         if (a.length==2 && "ui".equalsIgnoreCase(a[0]))

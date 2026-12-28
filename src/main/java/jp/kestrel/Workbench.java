@@ -1,13 +1,8 @@
 package jp.kestrel;
 
-import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.Arrays;
 import java.util.List;
 import jp.kestrel.Loadout.Attachment;
-import net.kyori.adventure.key.Key;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextColor;
-import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.*;
@@ -18,11 +13,7 @@ import org.joml.Vector3f;
 import jp.kestrel.Loadout.Part;
 
 /** Client-only, camera-relative 3D inspection table. Only a confirmed item selection changes the model. */
-final class Workbench {
-    private static final int WHITE=0xebf6fa, MINT=0x64f4d5, DIM=0xa1bbce, GOLD=0xffba69;
-    private static final Display.Brightness LIT=new Display.Brightness(15,15);
-    private final Player owner;
-    private final ScreenHud hud;
+final class Workbench extends ScreenPanel {
     private final Loadout stock;
     private final Weapon gun;
     private final Part[] slots;
@@ -32,14 +23,12 @@ final class Workbench {
     private final TextDisplay[] names,status;
     private final ItemDisplay[] cards;
     private final ItemDisplay button,canvas,arrow;
-    private final BenchPointer pointer;
     private int firstRow;
     private boolean hot;
-    enum Click { NONE, UPDATE, CLOSE }
     private final BlockDisplay[] wires;
     private final ItemDisplay[] rows=new ItemDisplay[3];
     private final TextDisplay[] labels=new TextDisplay[3],tags=new TextDisplay[3];
-    private int index,age,lastClick=-20,ignoreUntil,lastBack=-20;
+    private int index;
     private boolean listing;
     private List<Attachment> options=List.of();
     // null is the explicit "no attachment" row. Keep identity when loot arrives during selection.
@@ -48,11 +37,9 @@ final class Workbench {
     private float angle=60,tilt=5;
 
     Workbench(Player p,Weapon gun,Loadout stock,int fov) {
-        this.owner=p;
+        super(p,fov,true);
         this.gun=gun;
         this.stock=stock;
-        hud=ScreenHud.workbench(p,fov);
-        pointer=new BenchPointer(p.getYaw(),p.getPitch());
         slots=Arrays.stream(Part.values()).filter(part->part.fits(gun)).toArray(Part[]::new);
         for (int i=0;i<slots.length;i++) {
             if (stock.equipped(gun,slots[i])!=null) { index=i; break; }
@@ -100,51 +87,6 @@ final class Workbench {
 
     private int tabX(Part part) { return part==Part.MAG?273:93; }
     private int tabY(Part part) { return part==Part.LASER?61:223; }
-
-    private <T extends Display> T create(Class<T> type) {
-        T d=owner.getWorld().createEntity(owner.getEyeLocation(),type);
-        d.setBrightness(LIT);
-        return d;
-    }
-    private static Transformation frame(float x,float y,float z,float w,float h,float d) {
-        return new Transformation(new Vector3f(x,y,z),new Quaternionf(),new Vector3f(w,h,d),new Quaternionf());
-    }
-    // Author in the texture's 544 x 288 coordinate space. Keep all panels on parallel planes.
-    private void texture(ItemDisplay image,String name) {
-        if (name==null) { image.setItemStack(ItemStack.empty()); return; }
-        var stack=ItemStack.of(Material.PAPER);
-        stack.setData(DataComponentTypes.ITEM_MODEL,Key.key("kestrel:"+name));
-        image.setItemStack(stack);
-    }
-    private ItemDisplay image(float x,float y,int w,int h,float z,String name) {
-        var d=create(ItemDisplay.class);
-        d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-        texture(d,name);
-        d.setTransformation(frame(x-272,144-y,z,w,h,1));
-        hud.add(d);
-        return d;
-    }
-    private TextDisplay label(float x,float y,float size) {
-        var t=create(TextDisplay.class);
-        t.setDefaultBackground(false);
-        t.setBackgroundColor(Color.fromARGB(0));
-        t.setLineWidth(1024);
-        t.setShadowed(false);
-        float s=size*40;
-        t.setTransformation(frame(x-272,144-y-size*5,2,s,s,s));
-        hud.add(t);
-        return t;
-    }
-    private BlockDisplay bar(float x,float y,float w,float h,Material color) {
-        var d=create(BlockDisplay.class);
-        d.setBlock(color.createBlockData());
-        d.setTransformation(frame(x-272,144-y-h,1,w,h,.3f));
-        hud.add(d);
-        return d;
-    }
-    private static void write(TextDisplay target,String text,int rgb) {
-        target.text(Component.text(text,TextColor.color(rgb)));
-    }
 
     private void animate() {
         Part active=slots[index];
@@ -260,7 +202,11 @@ final class Workbench {
         }
         write(hint,selected!=null?detail(selected):equipped!=null?"装備を外す":"装備なし",
                 selected==null?DIM:selected.color);
-        if (selected==equipped) action("off","左クリックで戻る");
+        if (!stock.unlimited() && stock.used()+(equipped==null?0:equipped.mass)
+                -(selected==null?0:selected.mass)>Loadout.LIMIT) {
+            write(hint,"バッグに空きが必要です",GOLD);
+            action("locked","容量不足");
+        } else if (selected==equipped) action("off","左クリックで戻る");
         else if (selected==null) action("on","左クリックで外す");
         else action("off",equipped==null?"左クリックで装備":"左クリックで交換");
     }
@@ -314,7 +260,6 @@ final class Workbench {
         refresh();
     }
 
-    void ignoreDropSwing() { ignoreUntil=age+5; }
 
     // Vanilla repeats use every four ticks. A held right button should only go back one level.
     boolean back() {
@@ -368,6 +313,11 @@ final class Workbench {
             return Click.NONE;
         }
         boolean changed=stock.change(gun,slot,selected);
+        if (!changed && stock.equipped(gun,slot)!=selected) {
+            owner.playSound(owner.getLocation(),Sound.BLOCK_NOTE_BLOCK_BASS,.5f,1.2f);
+            refresh();
+            return Click.NONE;
+        }
         listing=false;
         selected=null;
         if (changed) owner.playSound(owner.getLocation(),Sound.ITEM_ARMOR_EQUIP_IRON,.6f,1.4f);
@@ -382,5 +332,4 @@ final class Workbench {
         if (age%2==0) animate();
         hud.tick();
     }
-    void close() { hud.clear(); }
 }

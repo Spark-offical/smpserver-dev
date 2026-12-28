@@ -78,7 +78,7 @@ def load(root=CONTENT):
                         'recoil hipSpread aimSpread zoom scope tone starter weight')
         key = file.stem
         check(file, 'filename', key not in ('ads', 'scope', 'case', 'brass', 'k9') and
-              not key.startswith(('bench_', 'workbench')) and not key.endswith('_held'), 'a non-reserved ID')
+              not key.startswith(('bag_', 'bench_', 'workbench')) and not key.endswith('_held'), 'a non-reserved ID')
         label(file, w, 10)
         check(file, 'name', re.fullmatch('[A-Z0-9-]+', w['name']), 'uppercase A-Z, digits or -')
         for attr, choices in [('category', HIP), ('model', MODELS), ('mode', ('SEMI', 'AUTO', 'PUMP', 'BOLT'))]:
@@ -102,13 +102,15 @@ def load(root=CONTENT):
     check(root, 'weapon weight', any(w['weight'] for w in weapons.values()), 'positive for at least one weapon')
     items = []
     for file, a in definitions(root, 'attachments'):
-        fields(file, a, 'name slot rarity reduction weapons weight')
+        a.setdefault('mass', 1)
+        fields(file, a, 'name slot rarity reduction weapons weight mass')
         label(file, a, 10)
         check(file, 'name', all(other['name'] != a['name'] for other in items), 'unique')
         check(file, 'slot', a['slot'] in SLOTS, ', '.join(SLOTS))
         check(file, 'rarity', isinstance(a['rarity'], str) and a['rarity'] in rarities, 'defined in rarities.json')
         number(file, a, 'reduction', 0, 99)
         number(file, a, 'weight', 0, 100)
+        number(file, a, 'mass', 1, 12)
         allowed = [k for k, w in weapons.items() if a['slot'] in w['slots']]
         refs = a['weapons']
         if refs == ['*']:

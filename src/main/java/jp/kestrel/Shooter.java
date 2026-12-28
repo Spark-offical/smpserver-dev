@@ -55,15 +55,16 @@ final class Shooter {
 
     Loadout kit;
     private final Loadout training=new Loadout(true);
-    private Workbench workbench;
+    private ScreenPanel workbench;
     private int ignoreUseUntil,benchFov=70;
     Loadout inventory() { return kit==null?training:kit; }
     boolean editing() { return workbench!=null; }
     void scroll(int delta) { workbench.scroll(delta); }
     void closeBench() {
         if (!editing()) return;
-        workbench.close();
+        var current=workbench;
         workbench=null;
+        current.close();
         release();
         pose(0);
         ignoreSwingUntil=clock+6;
@@ -86,7 +87,8 @@ final class Shooter {
         kit=loadout;
         weapon=Weapon.STARTER;
         reset();
-        for (Weapon w:Weapon.ALL) if (w!=weapon) player.getInventory().setItem(w.slot,null);
+        for (int i=0;i<Weapon.ALL.length;i++) player.getInventory().setItem(i,null);
+        syncGuns(weapon,weapon.capacity);
         deck.close();
         bar.close();
         lastShot=-100;
@@ -101,20 +103,49 @@ final class Shooter {
         deck.close();
     }
 
-    void give(Weapon w) {
-        player.getInventory().setItem(w.slot,Kit.gun(w,packReady));
-        magazines[w.slot]=w.capacity;
+    Weapon current() { return weapon; }
+    int rounds(Weapon gun) { return gun==weapon?ammo:magazines[gun.slot]; }
+
+    // Only the held slot changes the active magazine. Inventory moves must never refill a gun.
+    void syncGuns(Weapon incoming,int rounds) {
+        if (incoming!=null) magazines[incoming.slot]=rounds;
+        if (!kit.weapons.contains(weapon)) {
+            weapon=incoming!=null?incoming:kit.gun(0);
+            ammo=magazines[weapon.slot];
+            cooldown=Math.max(0,readyAt[weapon.slot]-clock);
+            lastShot=-100;
+            pose=editing()?Kit.WORKBENCH:0;
+        }
+        var inv=player.getInventory();
+        for (int i=0;i<2;i++) {
+            Weapon w=kit.gun(i);
+            if (w==null) { inv.setItem(i,null); continue; }
+            ItemStack stack=Kit.gun(w,packReady);
+            Kit.setParts(stack,kit.mounted.get(w));
+            if (w==weapon) Kit.setPose(stack,w,pose,packReady);
+            inv.setItem(i,stack);
+        }
+        int held=kit.gun(0)==weapon?0:1;
+        if (inv.getHeldItemSlot()!=held) inv.setHeldItemSlot(held);
     }
 
     int battleSlot(int from,int slot) {
-        if (kit.menu!=null) return from;
-        if (slot<Weapon.ALL.length && kit.weapons.contains(Weapon.at(slot))) return slot;
-        int step=Integer.signum(Math.floorMod(slot-from+4,9)-4);
-        for(int i=1;i<=Weapon.ALL.length;i++) {
-            Weapon next=Weapon.at(from+i*step);
-            if (kit.weapons.contains(next)) return next.slot;
-        }
-        return from;
+        if (kit.menu!=null || kit.weapons.size()<2) return from;
+        return slot<2?slot:1-from;
+    }
+
+    BagMenu bag() { return workbench instanceof BagMenu menu?menu:null; }
+    void openBag() {
+        if (kit==null || !player.isOnline()) return;
+        if (editing()) { closeBench(); return; }
+        player.closeInventory();
+        release();
+        inspect=reload=-1;
+        player.clearActiveItem();
+        deck.close();
+        bar.close();
+        pose(Kit.WORKBENCH);
+        workbench=new BagMenu(player,this,plugin.battle,benchFov,packReady);
     }
 
     void customize() {
@@ -184,6 +215,7 @@ final class Shooter {
         // Never ask a client without the texture to draw a full-screen image.
         closeBench();
         packReady=loaded;
+        if (kit!=null) { syncGuns(null,0); return; }
         var inventory=player.getInventory();
         for (Weapon w:Weapon.ALL) {
             ItemStack gun=inventory.getItem(w.slot);
@@ -242,8 +274,8 @@ final class Shooter {
     void swing() {
         if (editing()) {
             var action=workbench.confirm();
-            if (action==Workbench.Click.CLOSE) closeBench();
-            else if (action==Workbench.Click.UPDATE) updateParts();
+            if (action==ScreenPanel.Click.CLOSE) closeBench();
+            else if (action==ScreenPanel.Click.UPDATE) updateParts();
             return;
         }
         if (clock>=ignoreSwingUntil && inspect<0 && (weapon.auto() || !input.pressed(clock))) trigger();

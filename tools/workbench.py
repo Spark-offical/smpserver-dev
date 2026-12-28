@@ -131,7 +131,80 @@ def pointer(resource,write,hot):
     polygon(WHITE if hot else MINT,[(6.375,14.625),(8.75,13.75),(9.625,15.5),(7.25,16.5)])
     flat_item('bench_pointer_hot' if hot else 'bench_pointer',14*scale,rows,resource,write,alpha=True)
 
+def inventory(resource,write):
+    # Shared 544 x 288 coordinates with the in-game hit areas. Text, loot,
+    # weapons and the fill level are drawn by the server over this surface.
+    board=Surface(544,288,INK)
+    panel='122633'
+    red='ff8b87'
+    board.rect(0,32,544,1,'355161')
+    board.rect(0,247,544,1,'355161')
+    board.rect(152,9,1,15,'375265')
+    board.rect(452,5,86,22,'476676',4)
+    board.rect(453,6,84,20,'162c3b',3)
+
+    # Backpack silhouette with a grab handle, two straps and a front pocket.
+    board.rect(15,5,8,6,MINT,2)
+    board.rect(16.5,6.5,5,4,INK,1)
+    board.rect(9,14,20,10,'369687',2)
+    board.rect(11,8,16,18,MINT,4)
+    board.rect(12.5,9.5,13,15,'12333a',3)
+    board.rect(14,16,10,7,MINT,1)
+    board.rect(15,18,8,1,'12333a')
+    for x in (15,21): board.rect(x,10,2,4,MINT,1)
+
+    # Recessed column wells. Sparse dots in the gutters suggest a measured
+    # grid but keep the live labels and item silhouettes on plain backgrounds.
+    for x in (176,353):
+        for y in range(43,243,8):
+            board.rect(x,y,1,1,'355161')
+    for cx in (90,262,444):
+        board.rect(cx-83,37,166,206,panel,4)
+        board.rect(cx-79,43,2,12,MINT if cx==262 else SLATE,1)
+        board.rect(cx-78,62,156,1,'304a59')
+        if cx!=444:
+            for i in range(6):
+                board.rect(cx-79,66+29*i,158,26,'0e202d',3)
+    board.rect(184,63,156,2,'3b5766')
+    for cy in (120,207):
+        board.rect(365,cy-24,158,48,'0b1d29',3)
+        for y in (cy-8,cy+8):
+            board.rect(370,y,148,.5,'2c4250')
+
+    # A dedicated discard target in the footer, separate from equipment.
+    board.rect(365,254,158,26,'b95c62',4)
+    board.rect(366,255,156,24,'341f2a',3)
+    board.rect(378,264,10,10,red,2)
+    board.rect(379.5,264,7,8.5,'341f2a',1)
+    board.rect(376.5,262,13,1.5,red,.5)
+    board.rect(381,260,4,2,red,1)
+    for x in (381,384): board.rect(x,266,1,5,red)
+    board.save('bag_board',resource,write)
+    # A uniform texture remains mip-safe when stretched to a thin meter.
+    Surface(8,8,MINT).save('bag_meter',resource,write)
+
+    # 158 x 26 item tiles. Stronger outlines for actionable states; no fixed
+    # rarity accents here since the same tile can hold any item.
+    for name,edge,fill,accent in [
+            ('row',     '314c5b','182f3e',None),
+            ('slot',    '496274','192f40',None),
+            ('current', 'b6dcf5','1c3e55','b6dcf5'),
+            ('hover',   MINT,    '174546',MINT),
+            ('selected',GOLD,    '47362a',GOLD),
+            ('target',  '439e86','123a38',MINT),
+            ('denied',  'b95c62','3b252f',red)]:
+        tile=Surface(158,26,panel)
+        tile.rect(0,0,158,26,edge,3)
+        b=1.5 if name in ('hover','selected') else 1
+        tile.rect(b,b,158-2*b,26-2*b,fill,2)
+        if accent:
+            tile.rect(2,4,2,18,accent,1)
+        if name in ('target','denied'):
+            for y in (3,17): tile.rect(154,y,2,6,accent,1)
+        tile.save('bag_'+name,resource,write)
+
 def panel(resource,write):
+    inventory(resource,write)
     for hot in (False,True): pointer(resource,write,hot)
     board=Surface(544,288,INK)
     for y in range(40,244):
