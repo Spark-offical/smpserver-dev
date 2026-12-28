@@ -14,11 +14,17 @@ final class PanelInput extends ChannelInboundHandlerAdapter {
     private static final String NAME="kestrel_panel";
     private final int self;
     private volatile PhoneLook look;
+    private final boolean rewrite;
     private final ChannelPipeline pipeline;
     private final AtomicReference<Button> pending=new AtomicReference<>();
 
     PanelInput(ChannelPipeline pipeline,int self,PhoneLook look) {
+        this(pipeline,self,look,true);
+    }
+
+    PanelInput(ChannelPipeline pipeline,int self,PhoneLook look,boolean rewrite) {
         this.look=look;
+        this.rewrite=rewrite;
         this.pipeline=pipeline;
         this.self=self;
         // Serialize installation and removal on the connection's own event loop.
@@ -46,10 +52,12 @@ final class PanelInput extends ChannelInboundHandlerAdapter {
                 phone.rotate(move.yRot,move.xRot);
                 // A relative rotation query returns a rotation-only packet with dummy
                 // ground flags. The server already owns the player's physical facing.
-                if (!move.hasPosition()) return;
-                var r=phone.facing();
-                msg=new ServerboundMovePlayerPacket.PosRot(move.x,move.y,move.z,
-                        r.yaw(),r.pitch(),move.isOnGround(),move.horizontalCollision());
+                if (rewrite && !move.hasPosition()) return;
+                if (rewrite) {
+                    var r=phone.facing();
+                    msg=new ServerboundMovePlayerPacket.PosRot(move.x,move.y,move.z,
+                            r.yaw(),r.pitch(),move.isOnGround(),move.horizontalCollision());
+                }
             }
         }
         ctx.fireChannelRead(msg);

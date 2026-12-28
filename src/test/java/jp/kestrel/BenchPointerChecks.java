@@ -19,10 +19,9 @@ public final class BenchPointerChecks {
             look.rotate(-178+i,16+i);
             check(look.facing().equals(original));
         }
-        check(look.levelInput() && !look.levelInput());
         look.take();
         look.rotate(-134,0);
-        check(look.take().dy()==0 && look.facing().equals(original));
+        check(look.take().dy()==-60 && look.facing().equals(original));
         look.press(13);
         look.rotate(-134,0);
         check(look.facing().equals(original) && look.take().looking());

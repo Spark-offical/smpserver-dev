@@ -147,12 +147,21 @@ final class ScreenHud {
         part.display.setTransformation(new Transformation(offset,part.local.getLeftRotation(),scale,part.local.getRightRotation()));
     }
 
-    Location phoneEye() { return phoneView.eye(phoneLook.facing()); }
-
-    void walk() { phoneView.tick(phoneLook.facing()); }
+    Location phoneEye() {
+        var head=owner.getHandle();
+        var at=owner.getEyeLocation();
+        at.setYaw(head.getYHeadRot());
+        at.setPitch(head.getXRot());
+        return at;
+    }
 
     private void updateLens(List<Packet<? super ClientGamePacketListener>> packets) {
-        var next=phoneView.lens(phoneLook.facing());
+        // The phone screen rides a hidden display that mirrors the player's own
+        // view. The client camera stays on the player, so look and walk are vanilla.
+        // Head rotation, not body yaw: they differ while strafing.
+        var head=owner.getHandle();
+        var facing=new PhoneLook.Facing(head.getYHeadRot(),head.getXRot());
+        var next=phoneView.lens(facing);
         if (visible && next.distanceSquared(view)<1e-10 &&
                 next.getYaw()==view.getYaw() && next.getPitch()==view.getPitch()) return;
         view=next;
@@ -204,16 +213,12 @@ final class ScreenHud {
                     parts.stream().mapToInt(p->p.entity.getId())).toArray();
             packets.add(passengers(anchor.getId(),ids));
             if (centered) {
-                input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId(),phoneLook);
-                packets.add(new ClientboundSetCameraPacket(camera));
+                input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId(),
+                        phoneLook,!handheld);
+                if (!handheld) packets.add(new ClientboundSetCameraPacket(camera));
                 if (!handheld && Math.abs(opening.getPitch())>40)
                     packets.add(new ClientboundPlayerRotationPacket(0,true,0,false));
             }
-        }
-        if (handheld) {
-            // 1.21.11 answers even a zero relative rotation with its current look.
-            // This samples the hidden player; it never rotates the displayed lens.
-            packets.add(new ClientboundPlayerRotationPacket(0,true,0,!phoneLook.levelInput()));
         }
         if (!packets.isEmpty()) owner.getHandle().connection.send(new ClientboundBundlePacket(packets));
         visible=true;
@@ -247,9 +252,7 @@ final class ScreenHud {
             var player=owner.getHandle();
             var remove=new ClientboundRemoveEntitiesPacket(parts.stream().mapToInt(p->p.entity.getId()).toArray());
             if (handheld) {
-                var facing=phoneLook.facing();
                 player.connection.send(new ClientboundBundlePacket(List.of(
-                        new ClientboundPlayerRotationPacket(facing.yaw(),false,facing.pitch(),false),
                         new ClientboundSetCameraPacket(player),remove,new ClientboundRemoveEntitiesPacket(camera.getId()))));
             } else if (centered) {
                 // Restore the camera before destroying its target. No server-side seat or gamemode change.
