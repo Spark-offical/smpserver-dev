@@ -273,7 +273,7 @@ def generate_weapon(spec, key=None):
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
 def phone_models():
     # PNGs are checked in so a normal pack build doesn't need Pillow or system fonts.
-    for suffix in ('dusk','bay','app','focus','row','back','dot','hand'):
+    for suffix in ('dusk','bay','app','focus','row','back','dot','hand','bank','chat','gallery','incoming','outgoing','pager'):
         name='phone_'+suffix
         hand=suffix=='hand'
         texture='kestrel:item/'+('phone_dusk' if hand else name)
@@ -300,6 +300,14 @@ def generate(snapshot=None):
     atlas()
     workbench.panel(resource,write)
     phone_models()
+    from hud_font import chunk
+    head=struct.pack('>IIBBBBB',16,16,8,6,0,0,0)
+    pixels=(bytes([0])+bytes([255])*64)*16
+    resource('textures/font/photo.png',bytes.fromhex('89504e470d0a1a0a')+chunk(b'IHDR',head)+
+             chunk(b'IDAT',zlib.compress(pixels))+chunk(b'IEND',b''))
+    write('font/photo.json',dict(providers=[
+        dict(type='bitmap',file='kestrel:font/photo.png',height=10,ascent=8,chars=[chr(0xe000)]),
+        dict(type='space',advances={chr(0xe001):-1})]))
     hide_vanilla_crosshair()
     reticles(weapons,resource)
     silhouettes=[]

@@ -55,6 +55,8 @@ final class ScreenHud {
             // Empty displays have zero height. One is the fixed lens and UI anchor.
             // The other keeps the vanilla passenger look stream active while spectating.
             view=owner.getEyeLocation();
+            if (owner.isOnGround() && opening.clone().add(0,1.62,0).getBlock().isPassable())
+                view.setY(opening.getY()+1.62);
             var forward=view.getDirection().multiply(.43);
             if (view.clone().add(forward).getBlock().isPassable()) view.add(forward);
             camera=emptyDisplay(view);

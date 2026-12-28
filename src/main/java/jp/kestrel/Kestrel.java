@@ -25,6 +25,17 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class Kestrel extends JavaPlugin implements Listener {
     private final Map<UUID,Shooter> users = new HashMap<>();
     PulseFeed pulse;
+    CityStore city;
+    long prize;
+    private org.bukkit.entity.TextDisplay atm;
+    boolean atATM(Player player) {
+        return player.getWorld()==world && player.getLocation().distanceSquared(new Location(world,.5,80,4.6))<=2.5*2.5;
+    }
+
+    void bankUpdate(UUID player,String note) {
+        var phone=handset(player);
+        if (phone!=null) phone.notifyBank(note);
+    }
 
     @EventHandler public void phoneAction(PlayerCustomClickEvent event) {
         if (!event.getIdentifier().namespace().equals("kestrel") ||
@@ -60,6 +71,19 @@ public final class Kestrel extends JavaPlugin implements Listener {
         } catch (IOException | RuntimeException ex) {
             getLogger().log(Level.WARNING,"PULSE unavailable. Existing posts will not be overwritten.",ex);
         }
+        try {
+            saveDefaultConfig();
+            long welcome=getConfig().getLong("opening-balance",10000);
+            prize=getConfig().getLong("daily-range-reward",1000);
+            if (welcome<0 || welcome>CityStore.MAX || prize<0 || prize>CityStore.MAX)
+                throw new IllegalArgumentException("Invalid economy config");
+            Class.forName("org.sqlite.JDBC");
+            city=new CityStore(getDataFolder().toPath().resolve("city.sqlite"),welcome,prize);
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE,"City database unavailable",e);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         world = getServer().getWorlds().getFirst();
         Range.build(world);
         Range.removeLegacyArena(world,getLogger());
@@ -68,6 +92,13 @@ public final class Kestrel extends JavaPlugin implements Listener {
         world.setStorm(false);
         world.setThundering(false);
         world.setClearWeatherDuration(1000000);
+        atm=world.spawn(new Location(world,.5,81.65,4.88,180,0),org.bukkit.entity.TextDisplay.class,d->{
+            d.setPersistent(false);
+            d.setInvulnerable(true);
+            d.setBackgroundColor(Color.fromARGB(240,8,28,38));
+            d.setBrightness(new org.bukkit.entity.Display.Brightness(15,15));
+            d.text(Component.text("  ¥   KESTREL   ATM  \n  8 → 銀行 → 入出金  ",TextColor.color(0x72ffe2)));
+        });
         showcase = Kit.exhibit(new Location(world,4.76,81.63,.52));
         try {
             pack = new LocalPack(this);
@@ -77,7 +108,13 @@ public final class Kestrel extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(this,this);
         for (Player p:getServer().getOnlinePlayers()) start(p);
         getServer().getScheduler().runTaskTimer(this, () -> {
-            for (Shooter s : users.values()) s.tick();
+            for (Shooter s : users.values()) {
+                try { s.tick(); }
+                catch (CityStore.StoreError ex) {
+                    s.closeBench();
+                    getLogger().log(Level.SEVERE,"City data unavailable",ex);
+                }
+            }
             if (Bukkit.getCurrentTick() % 1000 == 0) world.setTime(4500);
         },1,1);
         getLogger().info("KESTREL / RANGE 01 ready");
@@ -89,10 +126,14 @@ public final class Kestrel extends JavaPlugin implements Listener {
         for (Shooter s: users.values()) s.close();
         users.clear();
         if (showcase != null) showcase.remove();
+        if (atm!=null) atm.remove();
         if (pack != null) pack.close();
+        try { if (city!=null) city.close(); }
+        catch (java.sql.SQLException e) { getLogger().log(Level.WARNING,"Closing city database",e); }
     }
 
     private void start(Player p) {
+        city.register(p.getUniqueId(),p.getName());
         ObserverGrip.install(p);
         var prior = users.remove(p.getUniqueId());
         if (prior != null) prior.close();
@@ -122,7 +163,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
         p.sendMessage("Shift＋F  武器カスタム　マウスかホイールで選択、左で一覧・確定、右で戻る、Fで閉じる");
-        p.sendMessage("Shift＋Q  スマホ  /phone　連絡先からDM、PULSEで投稿、設定でカーソル調整");
+        p.sendMessage("スマホ  8キー・Shift＋Q・/phone　銀行・DM・カメラ・PULSE");
         p.sendMessage("成績パネルはウィンドウに自動調整。/range ui で表示切替、/range ui left で左上、/range ui 3d で立体表示。");
     }
 
@@ -175,6 +216,12 @@ public final class Kestrel extends JavaPlugin implements Listener {
         Shooter s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
         int slot=e.getNewSlot();
+        // Slot eight is never a scroll neighbour of the six range guns.
+        if (slot==7 && Weapon.ALL.length<=6 && (s.phoneOpen() || !s.editing())) {
+            e.setCancelled(true);
+            s.togglePhone();
+            return;
+        }
         if (s.editing() || s.loadout.menu!=null) {
             e.setCancelled(true);
             if (s.editing()) s.scroll(Integer.signum(Math.floorMod(slot-e.getPreviousSlot()+4,9)-4));
@@ -206,12 +253,16 @@ public final class Kestrel extends JavaPlugin implements Listener {
             else s.reload();
         }
     }
+    @EventHandler public void sneak(PlayerToggleSneakEvent e) {
+        var s=users.get(e.getPlayer().getUniqueId());
+        if (e.isSneaking() && s!=null && s.phoneOpen()) e.setCancelled(true);
+    }
     @EventHandler public void drop(PlayerDropItemEvent e) {
         if (!Kit.isGun(e.getItemDrop().getItemStack())) return;
         e.setCancelled(true);
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
-        if (e.getPlayer().isSneaking()) {
+        if (e.getPlayer().isSneaking() || s.phoneOpen() && e.getPlayer().getCurrentInput().isSneak()) {
             // Bukkit restores the cancelled drop after the event. Suppress its companion swing now.
             s.ignoreDrop();
             getServer().getScheduler().runTask(this,()->{

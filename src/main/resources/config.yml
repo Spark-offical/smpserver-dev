@@ -1,0 +1,4 @@
+# Game yen. The opening balance is granted once per UUID.
+opening-balance: 10000
+# Ten target hits per Japan calendar day. Paid into the wallet.
+daily-range-reward: 1000

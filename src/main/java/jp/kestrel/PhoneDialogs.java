@@ -111,20 +111,60 @@ final class PhoneDialogs {
     private void direct(Contact to,String draft,String note) {
         var form=new Form(2);
         form.body.add(line("非公開  ·  "+to.name()+" へのメッセージ",MINT));
-        for (var entry:phone.recent(to)) {
-            form.body.add(DialogBody.plainMessage(text(entry.time()+"  "+entry.from()+"  ",BLUE)
-                    .append(text(entry.text(),WHITE)),290));
-        }
         if (!note.isEmpty()) form.body.add(line(note,RED));
         form.input("本文  ·  200文字まで",Handset.DM_LIMIT,draft);
         form.add("DMを送信",MINT,v->{
             String value=message(v,Handset.DM_LIMIT);
             String result=phone.send(to,value);
-            if ("送信しました".equals(result)) panel.status(result);
+            if ("送信しました".equals(result)) panel.sent();
             else direct(to,value,result);
         });
         form.add("定型文を選ぶ",BLUE,v->panel.quick(to));
         form.show("メッセージ   /   "+to.name());
+    }
+
+    void read(String name,CityStore.Chat chat) {
+        var form=new Form(1);
+        form.body.add(line(DATE.format(Instant.ofEpochMilli(chat.time())),DIM));
+        form.body.add(line(chat.text(),WHITE));
+        form.add("会話に戻る",MINT,v->{});
+        form.show(name);
+    }
+
+    void statement(CityStore.Entry entry) {
+        var form=new Form(1);
+        form.body.add(line(DATE.format(Instant.ofEpochMilli(entry.time())),DIM));
+        if (entry.bank()!=0) form.body.add(line("預金   "+change(entry.bank()),entry.bank()>0?MINT:WHITE));
+        if (entry.cash()!=0) form.body.add(line("現金   "+change(entry.cash()),entry.cash()>0?MINT:WHITE));
+        form.body.add(line("取引後の預金残高   "+CityStore.yen(entry.balance()),BLUE));
+        form.add("明細に戻る",MINT,v->{});
+        form.show(entry.title());
+    }
+
+    private static String change(long value) {
+        return (value>0?"+":"-")+CityStore.yen(Math.abs(value));
+    }
+
+    void amount(CityStore.Action kind,Contact to) {
+        var form=new Form(1);
+        boolean manual=kind==CityStore.Action.TRANSFER && to==null;
+        var me=phone.store.account(owner.getUniqueId());
+        form.body.add(line("預金  "+CityStore.yen(me.bank())+"     現金  "+CityStore.yen(me.cash()),MINT));
+        if (manual) form.inputs.add(DialogInput.text("number",text("振込先の口座番号",WHITE)).width(280).maxLength(9).build());
+        if (to!=null) form.body.add(line("振込先   "+to.name(),WHITE));
+        form.inputs.add(DialogInput.text("amount",text("金額（円）",WHITE)).width(280).maxLength(11).build());
+        form.add("確認へ",MINT,v->{
+            if (v==null) return;
+            long amount=CityStore.parseAmount(v.getText("amount"));
+            if (amount<=0) { panel.status("金額を確認してください"); return; }
+            var target=manual?phone.store.byNumber(CityStore.parseAmount(v.getText("number"))):
+                    to==null?null:phone.store.account(to.id());
+            if (kind==CityStore.Action.TRANSFER && (target==null || me.id().equals(target.id()))) {
+                panel.status("振込先が無効です"); return;
+            }
+            panel.confirmOrder(new CityStore.Order(UUID.randomUUID(),kind,me.id(),target==null?null:target.id(),amount));
+        });
+        form.show("銀行   /   "+PhonePanel.operation(kind));
     }
 
     void cursor() {

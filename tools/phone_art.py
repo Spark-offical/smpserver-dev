@@ -99,7 +99,7 @@ def chassis():
     box(58,292,44,1.8,1,'white')
 
 def icon(i,x,y):
-    color=['#127bff','#18be70','#ff513f','#162137','#9863f0','#64758c'][i]
+    color=['#127bff','#18be70','#ff513f','#162137','#9863f0','#64758c','#077c74','#11283c','#2d3d5a'][i]
     box(x-16,y-15,32,32,8,'#141932')
     box(x-16,y-16,32,32,8,color,'#a5bbd3')
     if i==0:
@@ -122,6 +122,19 @@ def icon(i,x,y):
         for j in [-1,1]:
             box(x+(-10 if j<0 else 1),y-8,9,16,1.5,'white')
             for k in [-4,-1,2]: line([x+3*j,y+k,x+8*j,y+k],color,.75)
+    elif i==6:
+        draw.polygon(xy(x-11,y-4,x,y-11,x+11,y-4),'#aeffdd')
+        for dx in [-7,0,7]: box(x+dx-1.35,y-2,2.7,9,.6,'white')
+        box(x-11,y+8,22,2.4,1,'white')
+    elif i==7:
+        line([x-12,y,x-7,y,x-3,y-7,x+2,y+7,x+5,y-2,x+8,y,x+12,y],'#74fadb',2.3)
+    elif i==8:
+        box(x-11,y-7,22,16,3,'#e4edfb')
+        box(x-5,y-10,10,5,1,'#e4edfb')
+        circle(x,y+1,6,'#16203a')
+        circle(x,y+1,3,'#517dcc')
+        circle(x-1,y-.4,1.2,'white')
+        circle(x+8,y-4,1.1,'#f8b02b')
     else:
         for j in range(8):
             a=j*tau/8
@@ -140,28 +153,41 @@ def generate():
     for n in range(2):
         canvas()
         city(n)
-        for i,name in enumerate(['連絡先','メッセージ','射撃記録','時計','ガイド','設定']):
-            x,y=34+46*(i%3),143+53*(i//3)
+        for i,name in enumerate(['連絡先','メッセージ','射撃記録','時計','ガイド','設定','銀行','PULSE','カメラ']):
+            x,y=34+46*(i%3),115+50*(i//3)
             icon(i,x,y)
             text(x,y+23.75,name,7.35,'#111733')
             text(x,y+23,name,7.35)
-        box(13,225.5,134,23,9,'#091725','#53ceb9')
-        line([24,237,29,237,32,232,36,242,39,235,41,237,46,237],'#68ffcf',1.6)
-        text(72,237,'PULSE',10.6,'#efffff','segoeuib.ttf')
-        text(109,237,'SNS',7.8,'#86efdb','segoeuib.ttf')
-        line([131,234,134,237,131,240],'#a6f2e2',1.2)
         footer()
         chassis()
         save('dusk' if n==0 else 'bay')
-    canvas()
-    gradient([(0,'1d3451'),(82,'101d34'),(H,'070e20')])
-    box(13,32,22,22,11,'#304967')
-    line([26,38,21,43,26,48],'#88fce3',1.75)
-    for i in range(4):
-        box(13,73+46*i,134,40,9,'#20304a','#32445e')
-    footer()
-    chassis()
-    save('app')
+    for kind in ['app','bank','chat','gallery']:
+        canvas()
+        gradient([(0,'153c44' if kind=='bank' else '1d3451'),(82,'101d34'),(H,'070e20')])
+        box(13,32,22,22,11,'#304967')
+        line([26,38,21,43,26,48],'#88fce3',1.75)
+        for i in range(4):
+            if kind=='gallery' and i<2: continue
+            if kind=='chat' and i<3: continue
+            if kind=='bank' and i==0:
+                box(13,73,134,40,9,'#07594f','#55f6c3')
+                for dx in [0,5,10]: line([127+dx,75,143,91-dx],'#268d80',1.2)
+                continue
+            box(13,73+46*i,134,40,9,'#20304a' if kind!='chat' else '#114f52','#32445e')
+        if kind=='gallery':
+            box(12,72,136,88,8,'#040816','#405671')
+        footer()
+        chassis()
+        save(kind)
+    for mine in [False,True]:
+        canvas(134,40)
+        box(10 if mine else 0,0,124,40,10,'#13605a' if mine else '#23344e')
+        save('outgoing' if mine else 'incoming')
+    canvas(134,30)
+    box(0,0,134,30,11,'#202a46','#48536a')
+    for x,title in [(23,'＜ 前へ'),(66,'戻る'),(111,'次へ ＞')]:
+        text(x,15,title,7,'#8ef2e0')
+    save('pager')
     for name,w,h,r in [('focus',42,48,10),('row',134,40,9),('back',22,22,11)]:
         canvas(w,h)
         box(.9,.9,w-1.8,h-1.8,r,None,'#89ffdd',1.6)

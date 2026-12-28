@@ -1,8 +1,6 @@
 package jp.kestrel;
 
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
@@ -12,22 +10,21 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 
-/** One connected player's phone. Only preferences survive reconnects. */
+/** One connected player's phone. Conversations live in the local city database. */
 final class Handset {
     enum Preference {
         BAY, SILENT, REJECT, RAW, LINEAR;
         final NamespacedKey key=new NamespacedKey("kestrel","phone_"+name().toLowerCase(java.util.Locale.ROOT));
     }
     record Contact(UUID id,String name) {}
-    record Message(Contact sender,String text,String time) {}
-    record Exchange(UUID other,String from,String text,String time) {}
     static final int DM_LIMIT=200;
     static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("HH:mm");
     static final List<String> QUICK=List.of("今から遊ぼう！","射撃場に集合！","準備できたよ","了解！");
-    private final Kestrel plugin;
+    final Kestrel plugin;
+    final CityStore store;
+    private java.time.LocalDate rewarded;
+    private long nextPhoto;
     private final Player owner;
-    private final List<Message> inbox=new ArrayList<>();
-    private final List<Exchange> history=new ArrayList<>();
     final PhoneDialogs dialogs;
     private long nextSend, started, elapsed;
     boolean unread;
@@ -36,6 +33,8 @@ final class Handset {
     Handset(Kestrel plugin,Player owner) {
         this.plugin=plugin;
         this.owner=owner;
+        store=plugin.city;
+        unread=store.unread(owner.getUniqueId());
         dialogs=new PhoneDialogs(owner,this,plugin.pulse);
     }
 
@@ -58,19 +57,28 @@ final class Handset {
                 .sorted(java.util.Comparator.comparing(Contact::name)).limit(4).toList();
     }
 
-    List<Message> messages() { return List.copyOf(inbox); }
-
-    List<Exchange> recent(Contact to) {
-        return history.stream().filter(e->e.other().equals(to.id())).limit(6).toList().reversed();
+    boolean atm() { return plugin.atATM(owner); }
+    void rangeHit() {
+        var day=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tokyo"));
+        if (!day.equals(rewarded) && store.rangeHit(owner.getUniqueId(),day)) {
+            rewarded=day;
+            notifyBank("射撃報酬  現金 +"+CityStore.yen(plugin.prize));
+        }
+    }
+    void notifyBank(String note) {
+        revision++;
+        owner.sendMessage(Component.text("銀行  /  "+note,TextColor.color(0x67f3cd)));
+    }
+    boolean startCamera() {
+        long now=System.currentTimeMillis();
+        if (now<nextPhoto) return false;
+        nextPhoto=now+3000;
+        return true;
     }
 
-    private void remember(Contact other,String from,String text) {
-        if (history.size()>=48) history.removeLast();
-        history.addFirst(new Exchange(other.id(),from,text,LocalTime.now().format(TIME)));
-    }
-
-    String send(Contact to,String input) {
-        String text=PulseFeed.clean(input,DM_LIMIT);
+    String send(Contact to,String input) { return send(to,input,0); }
+    String send(Contact to,String input,long photo) {
+        String text=photo==0?PulseFeed.clean(input,DM_LIMIT):"写真";
         if (text.isEmpty()) return "本文を入力してください";
         var other=plugin.handset(to.id());
         if (other==null || other==this || !other.owner.isOnline() ||
@@ -79,7 +87,8 @@ final class Handset {
         long now=System.currentTimeMillis();
         if (now<nextSend) return "少し待ってください";
         nextSend=now+3000;
-        remember(to,"自分",text);
+        store.send(owner.getUniqueId(),to.id(),text,photo);
+        revision++;
         other.receive(contact(),text);
         return "送信しました";
     }
@@ -87,13 +96,10 @@ final class Handset {
     void test() { receive(new Contact(null,"KESTREL"),"通知テストです"); }
 
     private void receive(Contact from,String text) {
-        if (from.id()!=null) remember(from,from.name(),text);
-        if (inbox.size()>=4) inbox.removeLast();
-        inbox.addFirst(new Message(from,text,LocalTime.now().format(TIME)));
         revision++;
-        unread=true;
+        if (from.id()!=null) unread=true;
         owner.sendMessage(Component.text("▣  "+from.name()+"  ",TextColor.color(0x67f3cd))
-                .append(Component.text(text+"   /phone",TextColor.color(0xf0f4ff))));
+                .append(Component.text((from.id()==null?text:"新着メッセージ")+"   /phone",TextColor.color(0xf0f4ff))));
         if (!enabled(Preference.SILENT))
             owner.playSound(owner.getLocation(),Sound.BLOCK_NOTE_BLOCK_CHIME,.55f,1.55f);
     }

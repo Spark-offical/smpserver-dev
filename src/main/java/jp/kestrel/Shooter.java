@@ -82,6 +82,8 @@ final class Shooter {
         if (editing()) workbench.ignoreDropSwing();
     }
 
+    boolean phoneOpen() { return workbench instanceof PhonePanel; }
+
     void togglePhone() {
         if (workbench instanceof PhonePanel) { closeBench(); return; }
         if (!packReady) {
@@ -89,12 +91,14 @@ final class Shooter {
             return;
         }
         if (!held() || player.isDead()) { player.sendMessage("銃を持ってスマホを開いてください。"); return; }
-        if (editing() || loadout.menu!=null || reload>=0 || cooldown>0 || zoomed || input.pressed(clock)) {
+        if (editing() || loadout.menu!=null) {
             player.sendActionBar(ink("操作を終えてからスマホを開いてください",AMBER));
             return;
         }
-        inspect=-1;
+        inspect=reload=-1;
         release();
+        player.setSneaking(false);
+        player.clearActiveItem();
         player.closeInventory();
         deck.close();
         bar.close();
@@ -306,6 +310,7 @@ final class Shooter {
         if (editing()) {
             if (!held() || player.isDead() || !player.isOnline()) closeBench();
             else {
+                if (phoneOpen() && player.isSneaking()) player.setSneaking(false);
                 workbench.tick();
                 // Use the same main-thread click guards as arm swings and item use.
                 var button=workbench.hud.pollClick();
@@ -464,6 +469,7 @@ final class Shooter {
         }
         if (target) {
             hits++;
+            phone.rangeHit();
             if (bull) criticals++;
             soundHit(point,bull);
             indicator=13;
