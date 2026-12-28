@@ -271,10 +271,38 @@ def generate_weapon(spec, key=None):
         'fallback':idle,'entries':entries}})
     write('items/brass.json',{'model':model('case')})
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
+def phone_hotbar():
+    from hud_font import chunk
+
+    def sprite(name,w,h,pixel):
+        head=struct.pack('>IIBBBBB',w,h,8,6,0,0,0)
+        rows=b''.join(b'\0'+b''.join(bytes(pixel(x,y)) for x in range(w)) for y in range(h))
+        resource('textures/item/phone_'+name+'.png',
+                 b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',head)+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b''))
+
+    def slot(x,y):
+        if x in (0,181) or y in (0,21): return 22,25,30,255
+        u=(x-1)%20
+        if u==0 or y==1: return 139,148,156,255
+        if u==19 or y==20: return 81,87,96,255
+        if u==1 or y==2: return 27,31,38,255
+        return 56,61,69,230
+
+    def selection(x,y):
+        edge=min(x,y,23-x,23-y)
+        if edge==0: return 30,34,38,255
+        if edge==1: return 255,255,255,255
+        if edge==2: return 191,202,212,255
+        return 0,0,0,0
+
+    sprite('hotbar',182,22,slot)
+    sprite('selected',24,24,selection)
+
 def phone_models():
+    phone_hotbar()
     # PNGs are checked in so a normal pack build doesn't need Pillow or system fonts.
     for suffix in ('dusk','bay','app','focus','row','back','dot','hand','bank','chat','gallery','incoming','outgoing','pager',
-                   'people','pulse','calc','settings','camera','clock','notes','avatar','compose'):
+                   'people','pulse','calc','settings','camera','clock','notes','avatar','compose','hotbar','selected'):
         name='phone_'+suffix
         hand=suffix=='hand'
         texture='kestrel:item/'+('phone_dusk' if hand else name)
