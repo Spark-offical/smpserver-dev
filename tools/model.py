@@ -272,20 +272,13 @@ def generate_weapon(spec, key=None):
     write('items/brass.json',{'model':model('case')})
     print(active,sum(map(len,parts.values())),'cuboids;',len(frames),'poses')
 def phone_models():
-    # A solid atlas signature lets the outline shader distinguish these tiny
-    # quads from ordinary glowing entities, including ones on coloured teams.
-    from hud_font import chunk
-    header=struct.pack('>IIBBBBB',16,16,8,6,0,0,0)
-    data=(b'\0'+bytes([19,239,183,255])*16)*16
-    resource('textures/item/phone_anchor.png',bytes.fromhex('89504e470d0a1a0a')+
-             chunk(b'IHDR',header)+chunk(b'IDAT',zlib.compress(data))+chunk(b'IEND',b''))
     # PNGs are checked in so a normal pack build doesn't need Pillow or system fonts.
     for suffix in ('dusk','bay','app','focus','row','back','dot','hand','bank','chat','gallery','incoming','outgoing','pager',
-                   'people','pulse','calc','settings','camera','clock','notes','avatar','compose','anchor'):
+                   'people','pulse','calc','settings','camera','clock','notes','avatar','compose'):
         name='phone_'+suffix
         hand=suffix=='hand'
         texture='kestrel:item/'+('phone_dusk' if hand else name)
-        face=dict(uv=[6,6,10,10] if suffix=='anchor' else [0,0,16,16],texture='#screen')
+        face=dict(uv=[0,0,16,16],texture='#screen')
         faces=dict(north=face,south=face)
         if hand:
             for side in ('up','down','east','west'):

@@ -43,20 +43,13 @@ final class PanelInput extends ChannelInboundHandlerAdapter {
                 phone.release(System.nanoTime());
             if (msg instanceof ServerboundMovePlayerPacket move && move.hasRotation()
                     && Float.isFinite(move.yRot) && Float.isFinite(move.xRot)) {
-                var motion=phone.rotate(move.yRot,move.xRot,System.nanoTime());
-                var r=motion.facing();
-                // Reply on the connection loop instead of waiting for the next
-                // world tick. Vanilla keeps control of position and collision.
-                if (motion.correct())
-                    ctx.writeAndFlush(new ClientboundPlayerRotationPacket(r.yaw(),false,r.pitch(),false));
-                if (motion.echo() && !move.hasPosition()) return;
-                if (move.yRot!=r.yaw() || move.xRot!=r.pitch()) {
-                    msg=move.hasPosition()
-                            ? new ServerboundMovePlayerPacket.PosRot(move.x,move.y,move.z,
-                                    r.yaw(),r.pitch(),move.isOnGround(),move.horizontalCollision())
-                            : new ServerboundMovePlayerPacket.Rot(r.yaw(),r.pitch(),
-                                    move.isOnGround(),move.horizontalCollision());
-                }
+                phone.rotate(move.yRot,move.xRot);
+                // A relative rotation query returns a rotation-only packet with dummy
+                // ground flags. The server already owns the player's physical facing.
+                if (!move.hasPosition()) return;
+                var r=phone.facing();
+                msg=new ServerboundMovePlayerPacket.PosRot(move.x,move.y,move.z,
+                        r.yaw(),r.pitch(),move.isOnGround(),move.horizontalCollision());
             }
         }
         ctx.fireChannelRead(msg);

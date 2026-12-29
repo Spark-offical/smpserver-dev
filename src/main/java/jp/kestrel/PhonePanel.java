@@ -43,8 +43,6 @@ final class PhonePanel extends ScreenPanel {
     private final Handset phone;
     private final String[] stats;
     private final ItemDisplay glass,focus,arrow,badge;
-    private final ItemDisplay upperLeft,lowerRight;
-    private PhoneLook.Facing stabilized;
     private final TextDisplay title,subtitle,clock,date;
     private final TextDisplay[] names=new TextDisplay[4],details=new TextDisplay[4];
     private Page page=Page.HOME, origin;
@@ -76,11 +74,6 @@ final class PhonePanel extends ScreenPanel {
         phone.dialogs.attach(this);
         stats=new String[]{weapon+"   /   "+ammo,hits+" / "+shots,shots==0?"—":Math.round(100.0*hits/shots)+"%",String.valueOf(bull)};
         glass=image(X+80,Y+152,WIDTH,HEIGHT,0,null);
-        // Subpixel quads. The outline pass reads their actual projected positions,
-        // including the current FOV, walking animation and opening slide.
-        upperLeft=corner(X,Y);
-        lowerRight=corner(X+WIDTH,Y+HEIGHT);
-        stabilize();
         for (int i=0;i<4;i++) bubbles[i]=image(X+80,Y+93+i*46,134,40,.4f,null);
         for (int i=0;i<strips.length;i++) {
             strips[i]=label(X+80,Y+154,PhonePhoto.SCALE);
@@ -106,27 +99,6 @@ final class PhonePanel extends ScreenPanel {
         render();
         hud.slideFromBottom(360);
         hud.tick();
-    }
-
-    private ItemDisplay corner(int x,int y) {
-        var marker=create(ItemDisplay.class);
-        marker.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.NONE);
-        texture(marker,"phone_anchor");
-        marker.setTransformation(frame(x-272,144-y,0,.001f,.001f,.001f));
-        hud.add(marker);
-        return marker;
-    }
-
-    private void stabilize() {
-        var target=hud.phoneLook.stabilization();
-        if (java.util.Objects.equals(stabilized,target)) return;
-        stabilized=target;
-        if (target!=null) {
-            upperLeft.setGlowColorOverride(org.bukkit.Color.fromRGB(target.yawTag()));
-            lowerRight.setGlowColorOverride(org.bukkit.Color.fromRGB(target.pitchTag()));
-        }
-        upperLeft.setGlowing(target!=null);
-        lowerRight.setGlowing(target!=null);
     }
 
     private boolean dark() {
@@ -579,7 +551,7 @@ final class PhonePanel extends ScreenPanel {
         boolean reset=!pointer.mouse || next==Page.CONFIRM || next==Page.CHECK_PHOTO;
         if (reset) pointer.snap(80,60);
         if (page==Page.CAMERA) {
-            camera=new CityCamera(owner,owner.getEyeLocation());
+            camera=new CityCamera(owner,hud.phoneEye());
         }
         render();
         if (reset && page==Page.HOME) {
@@ -718,7 +690,7 @@ final class PhonePanel extends ScreenPanel {
                 if (i==1) { fromCamera=true; open(Page.ALBUM); }
                 else if (i==2) {
                     snapshot=null;
-                    camera=new CityCamera(owner,owner.getEyeLocation());
+                    camera=new CityCamera(owner,hud.phoneEye());
                     render();
                 } else if (!phone.startCamera()) status("少し待ってください");
                 else {
@@ -779,7 +751,7 @@ final class PhonePanel extends ScreenPanel {
         if (input.looking()) return;
         if (input.changed() && page==Page.CAMERA) {
             snapshot=null;
-            camera=new CityCamera(owner,owner.getEyeLocation());
+            camera=new CityCamera(owner,hud.phoneEye());
             render();
         }
         if (pointer.shift(input.dx(),input.dy(),WIDTH,HEIGHT)) drawPointer();
@@ -787,10 +759,10 @@ final class PhonePanel extends ScreenPanel {
 
     void tick() {
         age++;
+        hud.walk();
         // Recover if vanilla interrupted item use (inventory, focus loss or replacement).
         if (!hud.phoneLook.looking() || owner.hasActiveItem()) inactive=0;
         else if (++inactive>=7) hud.phoneLook.release(System.nanoTime());
-        stabilize();
         if (age<=OPEN) {
             float t=1-age/(float)OPEN;
             hud.slideFromBottom(360*t*t*t);

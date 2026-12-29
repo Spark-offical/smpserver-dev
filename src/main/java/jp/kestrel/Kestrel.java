@@ -182,6 +182,14 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (s!=null && !s.district.validDestination(e.getTo())) e.setCancelled(true);
     }
 
+    // A street/room transition must not leave the client looking through a
+    // display in the old chunk. Phone walking uses internal position sync.
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void closePhoneForTeleport(PlayerTeleportEvent e) {
+        var s=users.get(e.getPlayer().getUniqueId());
+        if (s!=null && s.phoneOpen()) s.closeBench();
+    }
+
     @EventHandler(ignoreCancelled=true)
     public void protect(org.bukkit.event.entity.EntityDamageEvent e) {
         if (!(e.getEntity() instanceof Player p)) return;
