@@ -3,7 +3,11 @@ package jp.kestrel;
 /** Separate pointer gestures from native right drags without changing the camera entity. */
 final class PhoneLook {
     record Sample(float dx,float dy,boolean looking,boolean changed,boolean back) {}
-    record Facing(float yaw,float pitch) {}
+    record Facing(float yaw,float pitch) {
+        // Two RGB outline tags. The low 16 bits carry an angle, not a cursor position.
+        int yawTag() { return 0xd60000 | (Math.round(wrap(yaw)*65536f/360f)&0xffff); }
+        int pitchTag() { return 0xd70000 | Math.round((Math.clamp(pitch,-90f,90f)+90f)*65535f/180f); }
+    }
     record Motion(Facing facing,boolean correct,boolean echo) {}
     private static final float DRAG_THRESHOLD=.35f;
     private Facing locked, pending;
@@ -72,6 +76,8 @@ final class PhoneLook {
     }
 
     synchronized boolean looking() { return held; }
+
+    synchronized Facing stabilization() { return held ? null : locked; }
 
     synchronized Sample take() {
         var s=new Sample(dx,dy,held,changed,back);

@@ -11,6 +11,13 @@ public final class BenchPointerChecks {
         check(handheld.move(90,52,160,304) && handheld.y==82);
         var look=new PhoneLook(179,10);
         var original=new PhoneLook.Facing(179,10);
+        check(original.equals(look.stabilization()));
+        for (int i=-720;i<=720;i++) {
+            var f=new PhoneLook.Facing(i,i/8f);
+            check((f.yawTag()>>16)==0xd6 && (f.pitchTag()>>16)==0xd7);
+            check(Math.abs(Math.IEEEremainder((f.yawTag()&65535)*360.0/65536-i,360))<.003);
+            check(Math.abs((f.pitchTag()&65535)*180.0/65535-90-f.pitch())<.002);
+        }
         var first=look.rotate(-179,15,1);
         check(first.correct() && first.facing().equals(original));
         check(!look.rotate(-178,16,2).correct()); // one reply in flight
@@ -26,11 +33,13 @@ public final class BenchPointerChecks {
         movement=look.take();
         check(movement.dx()==80 && movement.dy()==80);
         look.press(100,179,10);
+        check(look.stabilization()==null);
         check(look.take().looking());
         var pan=look.rotate(-168,29,101);
         check(!pan.correct() && pan.facing().equals(new PhoneLook.Facing(-168,29)));
         look.press(102,-168,29);
         look.release(103);
+        check(pan.facing().equals(look.stabilization()));
         var drag=look.take();
         check(drag.changed() && !drag.back() && drag.dx()==0 && drag.dy()==0);
         var after=look.rotate(-167,30,104);

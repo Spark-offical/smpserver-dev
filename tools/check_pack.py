@@ -23,7 +23,18 @@ with zipfile.ZipFile(pack) as z:
            'row':(268,80),'back':(44,44),'dot':(24,24)}
     phone.update(bank=(320,608),chat=(320,608),gallery=(320,608),incoming=(268,80),outgoing=(268,80),pager=(268,60))
     phone.update({k:(320,608) for k in ('people','pulse','calc','settings','camera','clock','notes')})
-    phone.update(avatar=(48,48),compose=(44,44))
+    phone.update(avatar=(48,48),compose=(44,44),anchor=(16,16))
+    post=json.loads(z.read('assets/minecraft/post_effect/entity_outline.json'))['passes']
+    assert [p['output'] for p in post[:3]]==['swap','previous','minecraft:main']
+    assert root+'shaders/post/remember.fsh' in paths
+    assert root+'shaders/post/cover.fsh' in paths
+    assert post[-1]['output']=='minecraft:entity_outline'
+    for stage,ext in [('vertex_shader','vsh'),('fragment_shader','fsh')]:
+        assert post[0][stage]=='kestrel:post/phone'
+        assert root+'shaders/post/phone.'+ext in paths
+        assert 'assets/minecraft/shaders/core/rendertype_outline.'+ext in paths
+    anchor=z.read(root+'textures/item/phone_anchor.png')
+    assert zlib.decompress(anchor[41:-16])==(b'\0'+bytes([19,239,183,255])*16)*16
     assert not any('phone_hotbar' in path or 'phone_selected' in path for path in paths)
     assert root+'textures/font/photo.png' in paths and root+'font/photo.json' in paths
     for suffix in [*phone,'hand']:
