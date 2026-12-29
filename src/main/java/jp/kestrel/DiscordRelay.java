@@ -98,6 +98,7 @@ final class DiscordRelay implements Listener {
                         URI.create("https://discord.com/api/v10/channels/"+channel+"/messages"))
                         .timeout(Duration.ofSeconds(10))
                         .header("Authorization","Bot "+token)
+                        .header("User-Agent","DiscordBot (Kestrel,1.0)")
                         .header("Content-Type","application/json; charset=utf-8")
                         .POST(HttpRequest.BodyPublishers.ofString(gson.toJson(json),StandardCharsets.UTF_8))
                         .build();

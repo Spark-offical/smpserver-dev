@@ -2,22 +2,17 @@
 
 Discord -> game: this bot forwards messages from the configured channel to the
 plugin's localhost endpoint. Game -> Discord is handled inside the plugin with
-the same bot token (see discord-bot-token in plugins/Kestrel/config.yml).
+the same bot token (discord-bot-token in plugins/Kestrel/config.yml).
 
 Setup:  python tools/discord_bridge.py set      # store the bot token once
 Run:    python tools/discord_bridge.py          # keep running beside Start.cmd
 """
-from getpass import getpass
 import asyncio, json, re, sys, urllib.request
+from getpass import getpass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from discord_notify import protect
-
 ROOT = Path(__file__).resolve().parents[1]
-TOKEN_FILE = ROOT / ".work" / "discord" / "bot.dpapi"
 CONFIG = ROOT / "server" / "plugins" / "Kestrel" / "config.yml"
-API = "https://discord.com/api/v10"
 
 
 def setting(name):
@@ -26,24 +21,16 @@ def setting(name):
     return match.group(1).strip("\"'") if match else ""
 
 
-def token():
-    return protect(TOKEN_FILE.read_text(encoding="ascii").strip(), encrypt=False) \
-        if TOKEN_FILE.exists() else ""
-
-
 def configure():
     value = getpass("Discord Bot Token > ").strip()
     # Bot tokens are three base64url segments. Anything else is a paste mistake.
     if len(value.split(".")) != 3:
         sys.exit("Bot token の形式が違います。Developer Portal の Bot ページからコピーしてください。")
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(protect(value, encrypt=True), encoding="ascii")
-    # The plugin posts Minecraft chat with the same token.
     config = CONFIG.read_text(encoding="utf-8")
     config = re.sub(r'(?m)^discord-bot-token:.*$',
                     'discord-bot-token: "' + value + '"', config)
     CONFIG.write_text(config, encoding="utf-8")
-    print("Bot token を保存しました（bridge 用と plugins/Kestrel/config.yml の両方）。")
+    print("Bot token を plugins/Kestrel/config.yml に保存しました。")
 
 
 async def run():
@@ -81,15 +68,14 @@ async def run():
         except OSError as error:
             print("ゲームへの転送に失敗しました（サーバー起動中ですか）:", error, flush=True)
 
-    await client.start(token())
+    await client.start(setting("discord-bot-token"))
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["set"]:
         configure()
     else:
-        secret = token()
-        if not secret:
+        if not setting("discord-bot-token"):
             sys.exit("Bot token 未設定です。python tools/discord_bridge.py set を先に実行してください。")
         try:
             asyncio.run(run())
