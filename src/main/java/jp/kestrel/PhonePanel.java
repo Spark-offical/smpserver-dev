@@ -17,7 +17,6 @@ import org.bukkit.Sound;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.inventory.ItemStack;
 
 /** The device uses the same local coordinates as the 160 x 304 phone artwork. */
 final class PhonePanel extends ScreenPanel {
@@ -59,10 +58,6 @@ final class PhonePanel extends ScreenPanel {
     private int lastBase;
     private final ItemDisplay pager;
     private boolean tapBack;
-    private static final int BAR_Y=360, SLOT_STEP=32;
-    private final ItemDisplay[] slots=new ItemDisplay[9];
-    private final ItemDisplay selection;
-    private int heldSlot=-1;
     private int inactive;
     private final UUID me;
     private CityCamera camera;
@@ -100,33 +95,10 @@ final class PhonePanel extends ScreenPanel {
             details[i]=label(X+80,Y+101+i*46,1.02f);
         }
         for (int i=0;i<noteLines.length;i++) noteLines[i]=label(X+80,Y+86+i*13,1);
-        // Vanilla skips the hotbar while the camera is attached to a non-player.
-        image(272,BAR_Y,291,35,0,"phone_hotbar");
-        selection=image(272,BAR_Y,38,38,.6f,"phone_selected");
-        for (int i=0;i<slots.length;i++) {
-            var icon=slots[i]=create(ItemDisplay.class);
-            icon.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.GUI);
-            icon.setTransformation(frame((i-4)*SLOT_STEP,144-BAR_Y,1.6f,20,20,1));
-            hud.add(icon);
-        }
-        refreshHotbar();
         pointer.snap(80,202);
         render();
         hud.slideFromBottom(360);
         hud.tick();
-    }
-
-    private void refreshHotbar() {
-        var inventory=owner.getInventory();
-        if (heldSlot!=inventory.getHeldItemSlot()) {
-            heldSlot=inventory.getHeldItemSlot();
-            hud.resize(selection,frame((heldSlot-4)*SLOT_STEP,144-BAR_Y,.6f,38,38,1));
-        }
-        for (int i=0;i<slots.length;i++) {
-            var stack=inventory.getItem(i);
-            if (stack==null) stack=ItemStack.empty();
-            if (!slots[i].getItemStack().equals(stack)) slots[i].setItemStack(stack);
-        }
     }
 
     private boolean dark() {
@@ -579,7 +551,7 @@ final class PhonePanel extends ScreenPanel {
         boolean reset=!pointer.mouse || next==Page.CONFIRM || next==Page.CHECK_PHOTO;
         if (reset) pointer.snap(80,60);
         if (page==Page.CAMERA) {
-            camera=new CityCamera(owner,hud.phoneEye());
+            camera=new CityCamera(owner,owner.getEyeLocation());
         }
         render();
         if (reset && page==Page.HOME) {
@@ -718,7 +690,7 @@ final class PhonePanel extends ScreenPanel {
                 if (i==1) { fromCamera=true; open(Page.ALBUM); }
                 else if (i==2) {
                     snapshot=null;
-                    camera=new CityCamera(owner,hud.phoneEye());
+                    camera=new CityCamera(owner,owner.getEyeLocation());
                     render();
                 } else if (!phone.startCamera()) status("少し待ってください");
                 else {
@@ -779,7 +751,7 @@ final class PhonePanel extends ScreenPanel {
         if (input.looking()) return;
         if (input.changed() && page==Page.CAMERA) {
             snapshot=null;
-            camera=new CityCamera(owner,hud.phoneEye());
+            camera=new CityCamera(owner,owner.getEyeLocation());
             render();
         }
         if (pointer.shift(input.dx(),input.dy(),WIDTH,HEIGHT)) drawPointer();
@@ -787,8 +759,6 @@ final class PhonePanel extends ScreenPanel {
 
     void tick() {
         age++;
-        hud.walk();
-        if (age%5==0) refreshHotbar();
         // Recover if vanilla interrupted item use (inventory, focus loss or replacement).
         if (!hud.phoneLook.looking() || owner.hasActiveItem()) inactive=0;
         else if (++inactive>=7) hud.phoneLook.release(System.nanoTime());

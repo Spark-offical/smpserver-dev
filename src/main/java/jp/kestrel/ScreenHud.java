@@ -7,7 +7,6 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.entity.CraftEntity;
@@ -24,11 +23,10 @@ final class ScreenHud {
     private static final float DEPTH=.76f;
     private final CraftPlayer owner;
     private final float side, unit, depth, top;
-    private final boolean centered,handheld;
+    private final boolean workbench,handheld;
     private final Entity camera,seat;
     private final Location opening;
-    private Location view;
-    private final PhoneView phoneView;
+    private final Location view;
     private final List<Part> parts=new ArrayList<>();
     private float lastPitch=Float.NaN, lastHeight;
     private boolean visible;
@@ -49,7 +47,7 @@ final class ScreenHud {
     }
 
     static ScreenHud phone(Player owner,int fov) {
-        // The phone has its own client-only lens. The player stays on foot.
+        // Only the display entities ride the player. Keep the local camera and HUD.
         return new ScreenHud(owner,0,0,.48f,fov,true);
     }
 
@@ -57,19 +55,11 @@ final class ScreenHud {
         this.handheld=handheld;
         phoneLook=handheld?new PhoneLook(owner.getYaw(),owner.getPitch()):null;
         this.owner=(CraftPlayer)owner;
-        phoneView=handheld?new PhoneView(this.owner):null;
         this.side=side;
         this.top=top;
         this.depth=depth;
-        centered=side==0;
-        if (handheld) {
-            opening=owner.getLocation();
-            view=phoneView.lens(phoneLook.facing());
-            var lens=owner.getWorld().createEntity(view,ItemDisplay.class);
-            lens.setTeleportDuration(1);
-            camera=((CraftEntity)lens).getHandle();
-            seat=null;
-        } else if (centered) {
+        workbench=side==0 && !handheld;
+        if (workbench) {
             opening=owner.getLocation();
             // Empty displays have zero height. One is the fixed lens and UI anchor.
             // The other keeps the vanilla passenger look stream active while spectating.
@@ -145,11 +135,10 @@ final class ScreenHud {
         // correction back to eye height in the camera's coordinate system.
         double angle=Math.toRadians(lastPitch);
         Vector3f offset=new Vector3f(part.local.getTranslation()).add(side,top-slide,0).mul(unit);
-        if (!centered) offset.z*=.18f;
-        offset.y-=lastHeight*(float)Math.cos(angle);
-        offset.z-=depth+lastHeight*(float)Math.sin(angle);
+        if (!workbench && !handheld) offset.z*=.18f;
+        offset.z-=depth;
         Vector3f scale=new Vector3f(part.local.getScale()).mul(unit);
-        if (!centered && part.display instanceof org.bukkit.entity.BlockDisplay) scale.z*=.18f;
+        if (!workbench && part.display instanceof org.bukkit.entity.BlockDisplay) scale.z*=.18f;
         if (handheld) {
             // Moving a layer toward the lens magnifies its size AND its offset
             // from the screen center. Compensate for both, including the focus ring.
@@ -158,28 +147,15 @@ final class ScreenHud {
             offset.y*=ratio;
             scale.mul(ratio,ratio,1);
         }
+        // Correct the player mount point after projection, equally for every layer.
+        offset.y-=lastHeight*(float)Math.cos(angle);
+        offset.z-=lastHeight*(float)Math.sin(angle);
         part.display.setTransformation(new Transformation(offset,part.local.getLeftRotation(),scale,part.local.getRightRotation()));
     }
 
-    Location phoneEye() { return phoneView.eye(phoneLook.facing()); }
-
-    void walk() { phoneView.tick(phoneLook.facing()); }
-
-    private void updateLens(List<Packet<? super ClientGamePacketListener>> packets) {
-        var next=phoneView.lens(phoneLook.facing());
-        // Keep interpolation continuous at the +/-180 degree seam.
-        next.setYaw(view.getYaw()+PhoneLook.wrap(next.getYaw()-view.getYaw()));
-        if (visible && next.distanceSquared(view)<1e-10 &&
-                next.getYaw()==view.getYaw() && next.getPitch()==view.getPitch()) return;
-        view=next;
-        var change=new PositionMoveRotation(new Vec3(view.getX(),view.getY(),view.getZ()),
-                Vec3.ZERO,view.getYaw(),view.getPitch());
-        packets.add(new ClientboundEntityPositionSyncPacket(camera.getId(),change,false));
-    }
-
     void tick() {
-        float pitch=centered?0:owner.getPitch();
-        float height=centered?0:(float)(owner.getHeight()-owner.getEyeHeight());
+        float pitch=workbench?0:owner.getPitch();
+        float height=workbench?0:(float)(owner.getHeight()-owner.getEyeHeight());
         // The client already handles walking, yaw and pitch. Only refresh the
         // small head-to-eye offset if the elevation changed appreciably.
         if (!fixed && (!visible || Math.abs(pitch-lastPitch)>.7f || height!=lastHeight)) {
@@ -188,15 +164,8 @@ final class ScreenHud {
             for (Part part:parts) position(part);
         }
         List<Packet<? super ClientGamePacketListener>> packets=new ArrayList<>();
-        var at=centered?view:owner.getEyeLocation();
-        if (handheld) {
-            if (!visible) {
-                packets.add(spawn(camera,view));
-                var metadata=camera.getEntityData().getNonDefaultValues();
-                if (metadata!=null) packets.add(new ClientboundSetEntityDataPacket(camera.getId(),metadata));
-            }
-            updateLens(packets);
-        } else if (centered && !visible) {
+        var at=workbench?view:owner.getEyeLocation();
+        if (workbench && !visible) {
             var player=owner.getHandle();
             var offset=player.getVehicleAttachmentPoint(seat);
             var base=opening.clone().add(offset.x,offset.y,offset.z);
@@ -215,21 +184,17 @@ final class ScreenHud {
                 packets.add(new ClientboundSetEntityDataPacket(e.getId(),changes));
         }
         if (!visible) {
-            var anchor=centered?camera:owner.getHandle();
+            var anchor=workbench?camera:owner.getHandle();
             int[] ids=java.util.stream.IntStream.concat(anchor.getPassengers().stream().mapToInt(Entity::getId),
                     parts.stream().mapToInt(p->p.entity.getId())).toArray();
             packets.add(passengers(anchor.getId(),ids));
-            if (centered) {
+            if (workbench || handheld)
                 input=new PanelInput(owner.getHandle().connection.connection.channel.pipeline(),owner.getEntityId(),phoneLook);
+            if (workbench) {
                 packets.add(new ClientboundSetCameraPacket(camera));
-                if (!handheld && Math.abs(opening.getPitch())>40)
+                if (Math.abs(opening.getPitch())>40)
                     packets.add(new ClientboundPlayerRotationPacket(0,true,0,false));
             }
-        }
-        if (handheld) {
-            // 1.21.11 answers even a zero relative rotation with its current look.
-            // This samples the hidden player; it never rotates the displayed lens.
-            packets.add(new ClientboundPlayerRotationPacket(0,true,0,!phoneLook.levelInput()));
         }
         if (!packets.isEmpty()) owner.getHandle().connection.send(new ClientboundBundlePacket(packets));
         visible=true;
@@ -262,12 +227,7 @@ final class ScreenHud {
         if (visible && owner.isOnline()) {
             var player=owner.getHandle();
             var remove=new ClientboundRemoveEntitiesPacket(parts.stream().mapToInt(p->p.entity.getId()).toArray());
-            if (handheld) {
-                var facing=phoneLook.facing();
-                player.connection.send(new ClientboundBundlePacket(List.of(
-                        new ClientboundPlayerRotationPacket(facing.yaw(),false,facing.pitch(),false),
-                        new ClientboundSetCameraPacket(player),remove,new ClientboundRemoveEntitiesPacket(camera.getId()))));
-            } else if (centered) {
+            if (workbench) {
                 // Restore the camera before destroying its target. No server-side seat or gamemode change.
                 player.connection.send(new ClientboundBundlePacket(List.of(
                         new ClientboundSetCameraPacket(player),passengers(seat.getId(),new int[0]),
