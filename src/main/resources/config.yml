@@ -2,3 +2,8 @@
 opening-balance: 10000
 # Ten target hits per Japan calendar day. Paid into the wallet.
 daily-range-reward: 1000
+# Discord chat bridge. Empty token or channel id disables it.
+# The token lives only in the runtime server/plugins/Kestrel/config.yml.
+discord-bot-token: ""
+discord-channel-id: ""
+discord-bridge-port: 25620

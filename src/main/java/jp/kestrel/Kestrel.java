@@ -58,6 +58,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
     private World world;
     final Ffa ffa=new Ffa();
+    private DiscordRelay discord;
     private ItemDisplay showcase;
     private LocalPack pack;
     private static final List<String> COMMANDS = List.of("enter","leave","ffa","home","ui","inspect","stats","reset","pack");
@@ -110,6 +111,9 @@ public final class Kestrel extends JavaPlugin implements Listener {
         } catch (IOException ex) {
             getLogger().log(Level.WARNING,"Manual pack install needed: build/libs/Kestrel-Pack.zip", ex);
         }
+        discord=new DiscordRelay(this);
+        discord.start();
+        getServer().getPluginManager().registerEvents(discord,this);
         getServer().getPluginManager().registerEvents(this,this);
         for (Player p:getServer().getOnlinePlayers()) start(p);
         getServer().getScheduler().runTaskTimer(this, () -> {
@@ -127,6 +131,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         savePulse();
+        if (discord!=null) discord.close();
         for (Player p:getServer().getOnlinePlayers()) ObserverGrip.remove(p);
         for (Shooter s: users.values()) s.close();
         users.clear();

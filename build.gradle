@@ -9,7 +9,7 @@ dependencies {
     compileOnly 'io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT'
     // Use the matching Paper runtime for the channel hook and relative rotation packet.
     compileOnly files('server/versions/1.21.11/paper-1.21.11.jar')
-    compileOnly fileTree('server/libraries') { include 'io/netty/**/*.jar', 'com/mojang/**/*.jar' }
+    compileOnly fileTree('server/libraries') { include 'io/netty/**/*.jar', 'com/mojang/**/*.jar', 'com/google/gson/**/*.jar' }
 }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
