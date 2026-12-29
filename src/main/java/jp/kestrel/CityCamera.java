@@ -7,7 +7,7 @@ import org.bukkit.World;
 import org.bukkit.block.data.type.Slab;
 import org.bukkit.entity.Player;
 
-/** Collect the range on the main thread, then trace the immutable scene on a worker. */
+/** Collect the visible district on the main thread, then trace the immutable scene on a worker. */
 final class CityCamera {
     private final World world;
     private final PhotoScene scene;
@@ -37,9 +37,9 @@ final class CityCamera {
         long start=System.nanoTime();
         while (cursor<scene.blocks.length) {
             int i=cursor++;
-            int x=PhotoScene.X+i%PhotoScene.W;
+            int x=scene.minX+i%PhotoScene.W;
             int y=PhotoScene.Y+i/PhotoScene.W%PhotoScene.H;
-            int z=PhotoScene.Z+i/(PhotoScene.W*PhotoScene.H);
+            int z=scene.minZ+i/(PhotoScene.W*PhotoScene.H);
             // Don't cause terrain generation for a photograph.
             if (world.isChunkLoaded(x>>4,z>>4)) {
                 var block=world.getBlockAt(x,y,z);

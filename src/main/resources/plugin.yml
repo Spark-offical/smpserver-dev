@@ -2,7 +2,7 @@ name: Kestrel
 main: jp.kestrel.Kestrel
 version: '1.0.0'
 api-version: '1.21.11'
-description: A six-weapon test range for Java Edition
+description: REDLINE RUN / 中央駅前と射撃場
 commands:
   phone:
     description: スマホを開く・閉じる
@@ -13,4 +13,4 @@ commands:
   range:
     aliases: [k9]
     description: 試射場と装備の操作
-    usage: /range [reset|ui|inspect|stats|pack|home]
+    usage: /range [enter|leave|reset|ui|inspect|stats|pack|home]

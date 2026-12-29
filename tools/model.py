@@ -289,6 +289,8 @@ def phone_models():
         if hand:
             obj['display']={'thirdperson_'+side+'hand':dict(rotation=[-28,0,0],translation=[0,2,-1],scale=[.48]*3)
                             for side in ('right','left')}
+            for side in ('right','left'):
+                obj['display']['firstperson_'+side+'hand']=dict(scale=[0,0,0])
         write('models/'+name+'.json',obj)
         write('items/'+name+'.json',dict(model=dict(type='minecraft:model',model='kestrel:'+name)))
 

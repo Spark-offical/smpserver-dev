@@ -52,10 +52,25 @@ final class Shooter {
         bar=new ArsenalBar(plugin,player);
         input=new MiningInput(player);
         phone=new Handset(plugin,player);
+        district=new District(world,player,plugin.city.account(player.getUniqueId()));
     }
 
     final Loadout loadout=new Loadout();
     final Handset phone;
+    final District district;
+    boolean practice() { return Locker.training(player); }
+
+    void endPractice() {
+        closeBench();
+        release();
+        reload=inspect=-1;
+        ammo=0;
+        pose=-1;
+        deck.close();
+        bar.close();
+        for (Casing c:cases) c.entity.remove();
+        cases.clear();
+    }
     private ScreenPanel workbench;
     private int ignoreUseUntil,benchFov=70;
     boolean editing() { return workbench!=null; }
@@ -63,14 +78,17 @@ final class Shooter {
     void closeBench() {
         if (!editing()) return;
         var current=workbench;
-        if (phoneOpen()) player.clearActiveItem();
+        if (phoneOpen()) {
+            player.clearActiveItem();
+            Locker.hidePhone(player);
+        }
         workbench=null;
         current.close();
         release();
         pose(0);
         ignoreSwingUntil=clock+6;
         ignoreUseUntil=clock+6;
-        bar.show(weapon,clock);
+        if (practice()) bar.show(weapon,clock);
     }
     void updateParts() {
         ItemStack stack=player.getInventory().getItemInMainHand();
@@ -91,7 +109,7 @@ final class Shooter {
             player.sendMessage("スマホには専用リソースパックが必要です。 /range pack で再取得できます。");
             return;
         }
-        if (!held() || player.isDead()) { player.sendMessage("銃を持ってスマホを開いてください。"); return; }
+        if (player.isDead() || !player.getItemOnCursor().isEmpty()) return;
         if (editing() || loadout.menu!=null) {
             player.sendActionBar(ink("操作を終えてからスマホを開いてください",AMBER));
             return;
@@ -103,8 +121,9 @@ final class Shooter {
         player.closeInventory();
         deck.close();
         bar.close();
-        pose(Kit.PHONE);
-        workbench=new PhonePanel(player,phone,weapon.toString(),ammo,shots,hits,criticals,benchFov);
+        if (practice()) pose(Kit.PHONE);
+        else Locker.showPhone(player);
+        workbench=new PhonePanel(player,phone,practice()?weapon.toString():"未装備",ammo,shots,hits,criticals,benchFov);
     }
     void customize() {
         if (editing()) { closeBench(); return; }
@@ -126,12 +145,14 @@ final class Shooter {
     }
     private int reloadDuration() { return Math.max(1,Math.round(weapon.reload*loadout.multiplier(weapon,Loadout.Part.MAG))); }
 
-    void reset() {
+    void reset(boolean clearStats) {
+        if (!practice()) return;
         closeBench();
         release();
         player.clearActiveItem();
         stopScope();
-        shots=hits=criticals=burst=cooldown=indicator=flash=0;
+        if (clearStats) shots=hits=criticals=0;
+        burst=cooldown=indicator=flash=0;
         reload=inspect=-1;
         var inv=player.getInventory();
         var storage=inv.getStorageContents();
@@ -154,7 +175,8 @@ final class Shooter {
         inv.setHeldItemSlot(weapon.slot);
         ammo=weapon.capacity;
         pose=0;
-        bar.show(weapon,clock);
+        if (packReady) bar.packLoaded(weapon,clock);
+        else bar.show(weapon,clock);
         for (Casing c:cases) c.entity.remove();
         cases.clear();
     }
@@ -173,6 +195,7 @@ final class Shooter {
         // Never ask a client without the texture to draw a full-screen image.
         closeBench();
         packReady=loaded;
+        if (!practice()) return;
         var inventory=player.getInventory();
         for (Weapon w:Weapon.ALL) {
             ItemStack gun=inventory.getItem(w.slot);
@@ -186,9 +209,9 @@ final class Shooter {
     private void sound(String id, float volume, float pitch) {
         player.playSound(player.getEyeLocation(),"kestrel:"+id,SoundCategory.PLAYERS,volume,pitch);
     }
-    private boolean held() { return Kit.isGun(player.getInventory().getItemInMainHand()); }
+    private boolean held() { return practice() && Kit.isGun(player.getInventory().getItemInMainHand()); }
     private void pose(int frame) {
-        if (pose==frame) return;
+        if (!practice() || pose==frame) return;
         ItemStack gun=player.getInventory().getItemInMainHand();
         if (!Kit.isGun(gun)) return;
         Kit.setPose(gun,weapon,frame,packReady);
@@ -277,7 +300,7 @@ final class Shooter {
     }
 
     void trigger() {
-        if (reload>=0 || ammo==0 || editing() || loadout.menu!=null) return;
+        if (!practice() || reload>=0 || ammo==0 || editing() || loadout.menu!=null) return;
         inspect=-1;
         if (cooldown==0) shoot();
     }
@@ -298,19 +321,22 @@ final class Shooter {
     }
 
     void tick() {
+        if (player.isDead()) return;
         clock++;
-        bar.tick(clock);
+        district.tick(this);
+        if (!practice() && !editing()) return;
+        if (practice()) bar.tick(clock);
         if (impact!=null && clock>=impactUntil) clearImpact();
         if (cooldown>0) cooldown--;
         if (indicator>0) indicator--;
         Location loc=player.getLocation();
-        if (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9) {
+        if (practice() && (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9)) {
             release();
             player.teleport(Range.spawn(world));
         }
         animateBrass();
         if (editing()) {
-            if (!held() || player.isDead() || !player.isOnline()) closeBench();
+            if ((!phoneOpen() && !held()) || player.isDead() || !player.isOnline()) closeBench();
             else {
                 if (phoneOpen() && player.isSneaking()) player.setSneaking(false);
                 workbench.tick();

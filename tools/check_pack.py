@@ -35,6 +35,8 @@ with zipfile.ZipFile(pack) as z:
         assert tex=='kestrel:item/'+('phone_dusk' if suffix=='hand' else name)
         if suffix=='hand':
             assert 'thirdperson_righthand' in obj['display']
+            for side in ('left','right'):
+                assert obj['display']['firstperson_'+side+'hand']['scale']==[0,0,0]
             continue
         png=z.read(root+'textures/item/'+name+'.png')
         assert struct.unpack('>IIBB',png[16:26])==(*phone[suffix],8,6),name

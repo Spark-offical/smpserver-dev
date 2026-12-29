@@ -10,6 +10,19 @@ public final class CityChecks {
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
 
     public static void main(String[] args) throws Exception {
+        var id=UUID.randomUUID();
+        var first=District.Address.of(new CityStore.Account(id,"a",100001,0,0),id);
+        var next=District.Address.of(new CityStore.Account(id,"a",100033,0,0),id);
+        check(first.cityZone(first.x(),80,first.z())==District.Zone.ROOM);
+        check(next.cityZone(first.x(),80,first.z())==District.Zone.OUTSIDE);
+        check(first.cityZone(District.X,80,-9)==District.Zone.STREET);
+        check(first.cityZone(District.X,80,-10)==District.Zone.STATION);
+        check(first.cityZone(District.X,80,-34)==District.Zone.STATION);
+        check(first.cityZone(District.X,80,-35)==District.Zone.OUTSIDE);
+        check(first.cityZone(District.X,80,14)==District.Zone.STREET);
+        var homePhoto=new PhotoScene(first.x()+.5,81.62,first.z()+.5,0,0);
+        check(homePhoto.minX==first.x()-15 && homePhoto.minZ==first.z()-30);
+
         var legacy=new byte[80*44*3];
         legacy[1]=(byte)230;
         check(PhonePhoto.decode(legacy)[0]==0x00e600 && PhonePhoto.decode(legacy)[4]==0);

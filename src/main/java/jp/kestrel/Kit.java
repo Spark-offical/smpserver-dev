@@ -76,6 +76,29 @@ final class Kit {
 
     static final int WORKBENCH=120, PHONE=121;
 
+    static ItemStack phone() {
+        var item=ItemStack.of(Material.PAPER);
+        item.setData(DataComponentTypes.ITEM_MODEL,Key.key("kestrel:phone_hand"));
+        item.setData(DataComponentTypes.ITEM_NAME,Component.text("REDLINE RUN  /  スマホ"));
+        item.setData(DataComponentTypes.SWING_ANIMATION,
+                SwingAnimation.swingAnimation().type(SwingAnimation.Animation.NONE).duration(1).build());
+        phoneUse(item);
+        return item;
+    }
+
+    static boolean isPhone(ItemStack item) {
+        return item!=null && item.getType()==Material.PAPER &&
+                Key.key("kestrel:phone_hand").equals(item.getData(DataComponentTypes.ITEM_MODEL));
+    }
+
+    private static void phoneUse(ItemStack item) {
+        item.setData(DataComponentTypes.CONSUMABLE,Consumable.consumable().consumeSeconds(3600)
+                .animation(ItemUseAnimation.NONE).hasConsumeParticles(false)
+                .sound(Key.key("minecraft:intentionally_empty")).build());
+        item.setData(DataComponentTypes.USE_EFFECTS,UseEffects.useEffects()
+                .canSprint(true).speedMultiplier(1).interactVibrations(false).build());
+    }
+
     static void setParts(ItemStack item,java.util.Map<Loadout.Part,Loadout.Attachment> parts) {
         var current=item.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
         var data=CustomModelData.customModelData();
@@ -91,11 +114,7 @@ final class Kit {
         item.setData(DataComponentTypes.CUSTOM_MODEL_DATA,data.build());
         // A silent, non-animating use action gives the phone a real button-up packet.
         if (pose==PHONE) {
-            item.setData(DataComponentTypes.CONSUMABLE,Consumable.consumable().consumeSeconds(3600)
-                    .animation(ItemUseAnimation.NONE).hasConsumeParticles(false)
-                    .sound(Key.key("minecraft:intentionally_empty")).build());
-            item.setData(DataComponentTypes.USE_EFFECTS,UseEffects.useEffects()
-                    .canSprint(true).speedMultiplier(1).interactVibrations(false).build());
+            phoneUse(item);
         } else if (item.hasData(DataComponentTypes.CONSUMABLE)) {
             item.unsetData(DataComponentTypes.CONSUMABLE);
             item.resetData(DataComponentTypes.USE_EFFECTS);

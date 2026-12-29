@@ -94,7 +94,7 @@ final class Handset {
         return "送信しました";
     }
 
-    void test() { receive(new Contact(null,"KESTREL"),"通知テストです"); }
+    void test() { receive(new Contact(null,"REDLINE RUN"),"通知テストです"); }
 
     private void receive(Contact from,String text) {
         revision++;

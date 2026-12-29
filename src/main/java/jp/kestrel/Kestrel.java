@@ -29,7 +29,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
     long prize;
     private org.bukkit.entity.TextDisplay atm;
     boolean atATM(Player player) {
-        return player.getWorld()==world && player.getLocation().distanceSquared(new Location(world,.5,80,4.6))<=2.5*2.5;
+        if (player.getWorld()!=world) return false;
+        var l=player.getLocation();
+        return l.distanceSquared(new Location(world,.5,80,4.6))<=6.25 ||
+                l.distanceSquared(new Location(world,District.X+10,80,6.5))<=6.25;
     }
 
     void bankUpdate(UUID player,String note) {
@@ -56,10 +59,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
     private World world;
     private ItemDisplay showcase;
     private LocalPack pack;
-    private static final List<String> COMMANDS = List.of("home","ui","inspect","stats","reset","pack");
+    private static final List<String> COMMANDS = List.of("enter","leave","home","ui","inspect","stats","reset","pack");
 
     @Override public void onEnable() {
-        // Deliberate opt-in. Accidentally dropping this demo jar into an existing world must do nothing.
+        // Only generate the city in the dedicated opt-in flat world.
         if (!Boolean.getBoolean("kestrel.range") || !"127.0.0.1".equals(getServer().getIp())) {
             getLogger().severe("Requires -Dkestrel.range=true and server-ip=127.0.0.1 in the dedicated range server.");
             getServer().getPluginManager().disablePlugin(this);
@@ -87,7 +90,8 @@ public final class Kestrel extends JavaPlugin implements Listener {
         world = getServer().getWorlds().getFirst();
         Range.build(world);
         Range.removeLegacyArena(world,getLogger());
-        world.setSpawnLocation(Range.spawn(world));
+        CityBlocks.build(world);
+        world.setSpawnLocation(new Location(world,District.X+.5,80,11.5,180,0));
         world.setTime(4500);
         world.setStorm(false);
         world.setThundering(false);
@@ -97,7 +101,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
             d.setInvulnerable(true);
             d.setBackgroundColor(Color.fromARGB(240,8,28,38));
             d.setBrightness(new org.bukkit.entity.Display.Brightness(15,15));
-            d.text(Component.text("  ¥   KESTREL   ATM  \n  8 → 銀行 → 入出金  ",TextColor.color(0x72ffe2)));
+            d.text(Component.text("  ¥   REDLINE RUN   ATM  \n  8 → 銀行 → 入出金  ",TextColor.color(0x72ffe2)));
         });
         showcase = Kit.exhibit(new Location(world,4.76,81.63,.52));
         try {
@@ -117,7 +121,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
             }
             if (Bukkit.getCurrentTick() % 1000 == 0) world.setTime(4500);
         },1,1);
-        getLogger().info("KESTREL / RANGE 01 ready");
+        getLogger().info("REDLINE RUN / RANGE 01 ready");
     }
 
     @Override public void onDisable() {
@@ -138,15 +142,15 @@ public final class Kestrel extends JavaPlugin implements Listener {
         var prior = users.remove(p.getUniqueId());
         if (prior != null) prior.close();
         p.setGameMode(GameMode.ADVENTURE);
-        p.setInvulnerable(true);
         p.setFoodLevel(20);
-        p.teleport(Range.spawn(world));
         Shooter s = new Shooter(this,p,world);
         users.put(p.getUniqueId(),s);
-        s.reset();
+        s.district.join();
         getServer().getScheduler().runTaskLater(this, () -> {
             if (users.get(p.getUniqueId()) == s) {
-                help(p);
+                p.sendMessage(Component.text("REDLINE RUN   /   中央駅前",TextColor.color(0xff665a)));
+                p.sendMessage("緑の床で自室と住宅街を移動。射撃場は住宅街の赤い受付から。");
+                p.sendMessage("スマホ  8キー・/phone   |   銀行・DM・カメラ・PULSE");
                 sendPack(p);
             }
         }, 12);
@@ -158,7 +162,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
 
     static void help(Player p) {
-        p.sendMessage(Component.text("▰  KESTREL   /   01   ", TextColor.color(0x6ef6cf))
+        p.sendMessage(Component.text("▰  REDLINE RUN   /   01   ", TextColor.color(0x6ef6cf))
                 .append(Component.text("試射レーン  /  "+Weapon.ALL.length+" WEAPONS",NamedTextColor.WHITE)));
         p.sendMessage("ホイールまたは1〜"+Weapon.ALL.length+"で武器変更。画面下中央の選択バーは /guns で固定、/guns auto で自動非表示。");
         p.sendMessage("左クリック  射撃・AUTOは長押しで連射    右長押し  スコープ    F  再装填    Q  銃を見る");
@@ -172,6 +176,40 @@ public final class Kestrel extends JavaPlugin implements Listener {
         var s=users.remove(e.getPlayer().getUniqueId());
         if (s!=null) s.close();
     }
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true)
+    public void restrictEntry(PlayerTeleportEvent e) {
+        var s=users.get(e.getPlayer().getUniqueId());
+        if (s!=null && !s.district.validDestination(e.getTo())) e.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled=true)
+    public void protect(org.bukkit.event.entity.EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player p)) return;
+        var s=users.get(p.getUniqueId());
+        if (s!=null && s.district.zone(p.getLocation())!=District.Zone.STATION) e.setCancelled(true);
+    }
+
+    @EventHandler public void death(org.bukkit.event.entity.PlayerDeathEvent e) {
+        var s=users.get(e.getEntity().getUniqueId());
+        if (s==null) return;
+        s.closeBench();
+        // This district is a walkthrough until the loss rules ship.
+        e.getDrops().clear();
+        e.setKeepInventory(true);
+    }
+
+    @EventHandler public void respawn(PlayerRespawnEvent e) {
+        var s=users.get(e.getPlayer().getUniqueId());
+        if (s!=null) e.setRespawnLocation(s.practice()?Range.spawn(world):s.district.home());
+    }
+
+    @EventHandler(ignoreCancelled=true)
+    public void pickup(org.bukkit.event.entity.EntityPickupItemEvent e) {
+        var s=users.get(e.getEntity().getUniqueId());
+        if (s!=null && (s.practice() || Kit.isRangeItem(e.getItem().getItemStack()) ||
+                Kit.isPhone(e.getItem().getItemStack()))) e.setCancelled(true);
+    }
+
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void teleport(PlayerTeleportEvent e) {
         var shooter=users.get(e.getPlayer().getUniqueId());
@@ -205,7 +243,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
 
     @EventHandler public void preventPhoneConsumption(PlayerItemConsumeEvent e) {
         var s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null && s.phoneOpen() && Kit.isGun(e.getItem())) e.setCancelled(true);
+        if (s!=null && s.phoneOpen()) e.setCancelled(true);
     }
 
     @EventHandler public void phoneAttack(org.bukkit.event.entity.EntityDamageByEntityEvent e) {
@@ -215,7 +253,8 @@ public final class Kestrel extends JavaPlugin implements Listener {
     }
 
     @EventHandler public void use(PlayerInteractEvent e) {
-        if (e.getHand()!=EquipmentSlot.HAND || !Kit.isGun(e.getItem()) || !e.getAction().isRightClick()) return;
+        if (e.getHand()!=EquipmentSlot.HAND || !e.getAction().isRightClick() ||
+                !(Kit.isGun(e.getItem()) || Kit.isPhone(e.getItem()))) return;
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
         e.setUseInteractedBlock(Event.Result.DENY);
@@ -239,7 +278,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (s==null) return;
         int slot=e.getNewSlot();
         // Slot eight is never a scroll neighbour of the six range guns.
-        if (slot==7 && Weapon.ALL.length<=6 && (s.phoneOpen() || !s.editing())) {
+        if (slot==7 && (!s.practice() || Weapon.ALL.length<=6) && (s.phoneOpen() || !s.editing())) {
             e.setCancelled(true);
             s.togglePhone();
             return;
@@ -249,6 +288,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
             if (s.editing()) s.scroll(Integer.signum(Math.floorMod(slot-e.getPreviousSlot()+4,9)-4));
             return;
         }
+        if (!s.practice()) return;
         // Vanilla scroll wraps over nine slots. Fold the unused part back into the available roster.
         if (slot>=Weapon.ALL.length) {
             e.setCancelled(true);
@@ -262,14 +302,14 @@ public final class Kestrel extends JavaPlugin implements Listener {
     @EventHandler public void swing(PlayerArmSwingEvent e) {
         if (e.getHand()!=EquipmentSlot.HAND) return;
         Shooter s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null && Kit.isGun(e.getPlayer().getInventory().getItemInMainHand())) {
+        if (s!=null && (s.phoneOpen() || s.practice() && Kit.isGun(e.getPlayer().getInventory().getItemInMainHand()))) {
             e.setCancelled(true);
             s.swing();
         }
     }
     @EventHandler public void swap(PlayerSwapHandItemsEvent e) {
         Shooter s=users.get(e.getPlayer().getUniqueId());
-        if (s!=null && Kit.isGun(e.getOffHandItem())) {
+        if (s!=null && (s.phoneOpen() || s.practice() && Kit.isGun(e.getOffHandItem()))) {
             e.setCancelled(true);
             if (e.getPlayer().isSneaking()) s.customize();
             else s.reload();
@@ -280,7 +320,7 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (e.isSneaking() && s!=null && s.phoneOpen()) e.setCancelled(true);
     }
     @EventHandler public void drop(PlayerDropItemEvent e) {
-        if (!Kit.isGun(e.getItemDrop().getItemStack())) return;
+        if (!Kit.isRangeItem(e.getItemDrop().getItemStack()) && !Kit.isPhone(e.getItemDrop().getItemStack())) return;
         e.setCancelled(true);
         var s=users.get(e.getPlayer().getUniqueId());
         if (s==null) return;
@@ -306,13 +346,12 @@ public final class Kestrel extends JavaPlugin implements Listener {
             }
             return;
         }
-        if (Kit.isGun(e.getCurrentItem()) || Kit.isGun(e.getCursor()) ||
-            e.getHotbarButton()>=0 && e.getHotbarButton()<Weapon.ALL.length &&
-            users.containsKey(e.getWhoClicked().getUniqueId())) e.setCancelled(true);
+        if ((s!=null && s.practice()) || Kit.isRangeItem(e.getCurrentItem()) || Kit.isRangeItem(e.getCursor()) ||
+                Kit.isPhone(e.getCurrentItem()) || Kit.isPhone(e.getCursor())) e.setCancelled(true);
     }
     @EventHandler public void drag(InventoryDragEvent e) {
         Shooter s=users.get(e.getWhoClicked().getUniqueId());
-        if (s!=null && (s.editing() || s.loadout.menu!=null) || Kit.isGun(e.getOldCursor()))
+        if ((s!=null && (s.editing() || s.practice() || s.loadout.menu!=null)) || Kit.isRangeItem(e.getOldCursor()))
             e.setCancelled(true);
     }
     @Override public boolean onCommand(CommandSender src, Command cmd, String label, String[] args) {
@@ -321,17 +360,26 @@ public final class Kestrel extends JavaPlugin implements Listener {
         if (s==null) return true;
         if (cmd.getName().equals("phone")) { s.togglePhone(); return true; }
         if (s.editing()) s.closeBench();
+        String request=args.length==0?"":args[0].toLowerCase(Locale.ROOT);
+        if (cmd.getName().equals("range")) {
+            if (request.equals("pack")) { sendPack(p); return true; }
+            if (request.equals("enter")) { s.district.enter(s); return true; }
+            if (request.equals("leave") && s.practice()) { s.district.leave(s); return true; }
+            if (request.equals("stats")) { p.sendMessage(s.stats()); return true; }
+        }
+        if (!s.practice()) {
+            p.sendMessage("射撃場専用です。住宅街の赤い受付から入場してください。");
+            return true;
+        }
         if (cmd.getName().equals("guns")) {
             s.configureBar(args.length==0?"":args[0].toLowerCase(Locale.ROOT));
             return true;
         }
-        switch (args.length==0 ? "" : args[0].toLowerCase(Locale.ROOT)) {
-            case "reset" -> { p.teleport(Range.spawn(world)); s.reset(); p.sendMessage("試射記録をリセットしました。"); }
+        switch (request) {
+            case "reset" -> { p.teleport(Range.spawn(world)); s.reset(true); p.sendMessage("試射記録をリセットしました。"); }
             case "home" -> { s.release(); p.teleport(Range.spawn(world)); }
             case "ui" -> s.panel(args.length>1?args[1].toLowerCase(Locale.ROOT):"");
             case "inspect" -> s.inspect();
-            case "stats" -> p.sendMessage(s.stats());
-            case "pack" -> sendPack(p);
             default -> help(p);
         }
         return true;

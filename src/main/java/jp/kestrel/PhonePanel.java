@@ -373,7 +373,7 @@ final class PhonePanel extends ScreenPanel {
                 row(0,balance,cash);
                 row(1,"振込","相手・口座番号から");
                 row(2,"利用明細","取引履歴を見る");
-                row(3,"ATM  /  入出金",phone.atm()?"利用できます":"射撃場の後ろへ");
+                row(3,"ATM  /  入出金",phone.atm()?"利用できます":"住宅街か射撃場へ");
             }
             case TARGET -> {
                 contacts=phone.contacts();
@@ -676,7 +676,7 @@ final class PhonePanel extends ScreenPanel {
                 if (i==1) open(Page.TARGET);
                 else if (i==2) open(Page.HISTORY);
                 else if (phone.atm()) open(Page.CASH);
-                else status("射撃場の後ろのATMへ");
+                else status("住宅街か射撃場のATMへ");
             }
             case TARGET -> phone.dialogs.amount(TRANSFER,i==0?null:contacts.get(offset+i-1));
             case CASH -> {

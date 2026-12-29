@@ -246,7 +246,7 @@ public final class Range {
             fill(side * 11, 84, z, side * 11, 85, z, IRON_CHAIN);
             put(side * 11, 83, z, WAXED_CUT_COPPER);
         }
-        label(0, 87, z + 1, 4.6f, Component.text("KESTREL", ICE, TextDecoration.BOLD)
+        label(0, 87, z + 1, 4.6f, Component.text("REDLINE RUN", ICE, TextDecoration.BOLD)
             .append(Component.text("  /  01", AMBER)));
     }
 

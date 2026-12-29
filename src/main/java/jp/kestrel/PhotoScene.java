@@ -8,8 +8,8 @@ import static java.lang.Math.*;
 
 /** No Bukkit calls here. All distances are measured in blocks. */
 final class PhotoScene {
-    // The outer walls, floor and skylight of Range 01.
-    static final int X=-15,Y=76,Z=-54,W=31,H=17,D=61;
+    static final int Y=76,W=31,H=17,D=61;
+    final int minX,minZ;
     final Surface[] blocks=new Surface[W*H*D];
     final byte[] light=new byte[blocks.length];
     private final List<Body> bodies=new ArrayList<>();
@@ -21,6 +21,8 @@ final class PhotoScene {
 
     PhotoScene(double x,double y,double z,float yaw,float pitch) {
         ex=x; ey=y; ez=z;
+        if (x>=-15 && x<16 && z>=-54 && z<7) { minX=-15; minZ=-54; }
+        else { minX=(int)floor(x)-W/2; minZ=(int)floor(z)-D/2; }
         sy=sin(toRadians(yaw)); cy=cos(toRadians(yaw));
         sp=sin(toRadians(pitch)); cp=cos(toRadians(pitch));
     }
@@ -125,8 +127,8 @@ final class PhotoScene {
             clamp8(((a>>8)&255)*(1-t)+((b>>8)&255)*t)<<8|clamp8((a&255)*(1-t)+(b&255)*t);
     }
 
-    private static int at(int x,int y,int z) {
-        return x<X || x>=X+W || y<Y || y>=Y+H || z<Z || z>=Z+D ? -1 : (x-X)+W*(y-Y+H*(z-Z));
+    private int at(int x,int y,int z) {
+        return x<minX || x>=minX+W || y<Y || y>=Y+H || z<minZ || z>=minZ+D ? -1 : (x-minX)+W*(y-Y+H*(z-minZ));
     }
 
     private boolean opaque(int x,int y,int z) {

@@ -19,13 +19,13 @@ def stop():
             time.sleep(0.4)
         else:
             sys.exit("Check server/logs/latest.log for shutdown progress.")
-    print("Kestrel stopped.")
+    print("REDLINE RUN stopped.")
 
 def start():
     for port in (25565,):
         with closing(socket.socket()) as check:
             if check.connect_ex(("127.0.0.1",port)) == 0:
-                sys.exit(f"Local port {port} is busy. If Kestrel is already running, join 127.0.0.1.")
+                sys.exit(f"Local port {port} is busy. If REDLINE RUN is already running, join 127.0.0.1.")
     config=(SERVER / "server.properties").read_text(encoding="latin-1").splitlines()
     props=dict(x.split("=",1) for x in config if "=" in x and not x.startswith("#"))
     for name,value in (("online-mode","true"),("server-ip","127.0.0.1"),("server-port","25565"),
@@ -44,7 +44,7 @@ def start():
         sys.exit("Build the plugin with gradlew.bat build first.")
     STOP.unlink(missing_ok=True)
     status=Status()
-    print("KESTREL / ARSENAL   |   Java 1.21.11   |   127.0.0.1   |   Use Stop.cmd to save and exit.",flush=True)
+    print("REDLINE RUN / CENTRAL   |   Java 1.21.11   |   127.0.0.1   |   Use Stop.cmd to save and exit.",flush=True)
     proc=subprocess.Popen(["java","-Xms512M","-Xmx2G","-Dkestrel.range=true","-Dfile.encoding=UTF-8",
                            "-Dterminal.jline=false","-jar","paper.jar","--nogui"],cwd=SERVER,
                           stdin=subprocess.PIPE, creationflags=getattr(subprocess,"CREATE_NEW_PROCESS_GROUP",0))
