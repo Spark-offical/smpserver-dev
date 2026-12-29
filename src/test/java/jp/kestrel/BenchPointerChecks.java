@@ -19,10 +19,11 @@ public final class BenchPointerChecks {
             look.rotate(-178+i,16+i);
             check(look.facing().equals(original));
         }
+        check(look.levelInput() && !look.levelInput());
         look.take();
         look.rotate(-134,0);
-        check(look.take().dy()==-60 && look.facing().equals(original));
-        look.press(13);
+        check(look.take().dy()==0 && look.facing().equals(original));
+        look.press(13,-134,0);
         look.rotate(-134,0);
         check(look.facing().equals(original) && look.take().looking());
         look.rotate(-121,19);
@@ -32,9 +33,32 @@ public final class BenchPointerChecks {
         check(look.facing().equals(new PhoneLook.Facing(-168,29)));
         look.rotate(-120,20);
         check(look.facing().equals(new PhoneLook.Facing(-168,29)));
-        look.press(17);
+        look.press(17,-120,20);
         look.release(18);
         check(look.take().back() && !look.take().back());
+        // A press between cursor polls must not turn the camera. Jitter on a
+        // short tap goes back without moving the view, even around the yaw seam.
+        var tap=new PhoneLook(35,5);
+        tap.press(0,179.9f,30);
+        tap.rotate(-179.9f,30.1f);
+        tap.rotate(179.9f,30);
+        tap.release(100_000_000L);
+        var sample=tap.take();
+        check(sample.back() && !sample.changed() && sample.dx()==0 && sample.dy()==0);
+        check(tap.facing().equals(new PhoneLook.Facing(35,5)));
+        tap.press(200_000_000L,179,30);
+        tap.rotate(179.25f,30);
+        check(tap.facing().yaw()==35);
+        tap.rotate(-179,33);
+        tap.press(250_000_000L,-179,33); // repeated use during the same drag
+        tap.rotate(-178.875f,33);
+        tap.release(300_000_000L);
+        check(tap.take().changed() && tap.facing().equals(new PhoneLook.Facing(37.125f,8)));
+        tap.press(400_000_000L,0,0);
+        tap.release(800_000_000L);
+        var idle=tap.take();
+        check(!idle.back() && !idle.changed() && idle.dx()==0 && idle.dy()==0);
+
         var calc=new PhoneCalculator();
         for (int key:new int[]{12,15,13,18}) calc.press(key);
         check(calc.display().equals("3"));

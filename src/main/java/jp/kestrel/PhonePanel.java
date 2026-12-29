@@ -787,6 +787,7 @@ final class PhonePanel extends ScreenPanel {
 
     void tick() {
         age++;
+        hud.walk();
         if (age%5==0) refreshHotbar();
         // Recover if vanilla interrupted item use (inventory, focus loss or replacement).
         if (!hud.phoneLook.looking() || owner.hasActiveItem()) inactive=0;
