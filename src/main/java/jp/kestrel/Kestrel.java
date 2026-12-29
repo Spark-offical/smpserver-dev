@@ -57,9 +57,10 @@ public final class Kestrel extends JavaPlugin implements Listener {
         return s==null?null:s.phone;
     }
     private World world;
+    final Ffa ffa=new Ffa();
     private ItemDisplay showcase;
     private LocalPack pack;
-    private static final List<String> COMMANDS = List.of("enter","leave","home","ui","inspect","stats","reset","pack");
+    private static final List<String> COMMANDS = List.of("enter","leave","ffa","home","ui","inspect","stats","reset","pack");
 
     @Override public void onEnable() {
         // Only generate the city in the dedicated opt-in flat world.
@@ -383,7 +384,15 @@ public final class Kestrel extends JavaPlugin implements Listener {
             s.configureBar(args.length==0?"":args[0].toLowerCase(Locale.ROOT));
             return true;
         }
+        if (ffa.has(p) && (request.equals("reset") || request.equals("home"))) {
+            p.sendMessage("FFA中は使えません。/range ffa で抜けてください。");
+            return true;
+        }
         switch (request) {
+            case "ffa" -> {
+                if (ffa.has(p)) { ffa.leave(p); s.reset(false); p.teleport(Range.spawn(world)); }
+                else ffa.join(s);
+            }
             case "reset" -> { p.teleport(Range.spawn(world)); s.reset(true); p.sendMessage("試射記録をリセットしました。"); }
             case "home" -> { s.release(); p.teleport(Range.spawn(world)); }
             case "ui" -> s.panel(args.length>1?args[1].toLowerCase(Locale.ROOT):"");

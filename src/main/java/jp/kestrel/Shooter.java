@@ -59,8 +59,10 @@ final class Shooter {
     final Handset phone;
     final District district;
     boolean practice() { return Locker.training(player); }
+    Player player() { return player; }
 
     void endPractice() {
+        plugin.ffa.leave(player);
         closeBench();
         release();
         reload=inspect=-1;
@@ -330,7 +332,8 @@ final class Shooter {
         if (cooldown>0) cooldown--;
         if (indicator>0) indicator--;
         Location loc=player.getLocation();
-        if (practice() && (!Range.contains(loc) || loc.getZ() < -3.1 || loc.getY()<79.9)) {
+        if (practice() && (!Range.contains(loc) ||
+                !plugin.ffa.has(player) && (loc.getZ() < -3.1 || loc.getY()<79.9))) {
             release();
             player.teleport(Range.spawn(world));
         }
@@ -479,10 +482,22 @@ final class Shooter {
         int pellets=weapon.spec.pellets(), onTarget=0;
         Location point=null;
         boolean target=false, bull=false;
+        Map<Player,Double> wounds=new HashMap<>();
         for (int i=0;i<pellets;i++) {
             Vector dir=forward.clone().add(right.clone().multiply(rng.nextGaussian()*spread))
                     .add(up.clone().multiply(rng.nextGaussian()*spread)).normalize();
             RayTraceResult hit=world.rayTraceBlocks(eye,dir,68,FluidCollisionMode.NEVER,true);
+            double wall=hit==null?68:hit.getHitPosition().distance(eye.toVector());
+            Ffa.Hit body=plugin.ffa.trace(player,eye,dir,wall);
+            if (body!=null) {
+                wounds.merge(body.victim(),Ffa.damage(weapon,body.head()),Double::sum);
+                onTarget++;
+                if (point==null || !target || body.head()&&!bull)
+                    point=eye.clone().add(dir.clone().multiply(body.distance()));
+                target=true;
+                bull|=body.head();
+                continue;
+            }
             if (hit==null) continue;
             Location at=hit.getHitPosition().toLocation(world).subtract(dir.multiply(.04));
             boolean landed=Range.isTarget(hit.getHitBlock());
@@ -501,12 +516,13 @@ final class Shooter {
         }
         if (target) {
             hits++;
-            phone.rangeHit();
+            if (wounds.isEmpty()) phone.rangeHit(); // no daily cash for hitting players
             if (bull) criticals++;
             soundHit(point,bull);
             indicator=13;
             feedback=(bull?"✦  中心":"×  命中")+(pellets>1?"  "+onTarget+"/"+pellets:"")+"  "+Math.round(eye.distance(point))+"m";
         } else indicator=0;
+        wounds.forEach((victim,amount)->plugin.ffa.hurt(player,victim,amount));
         if (viewers.isEmpty()) return;
         Vector path=point.toVector().subtract(muzzle.toVector());
         double length=path.length();
@@ -574,6 +590,7 @@ final class Shooter {
         }
     }
     void close() {
+        plugin.ffa.leave(player);
         closeBench();
         release();
         if (packReady) packReady(false);

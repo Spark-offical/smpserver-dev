@@ -13,4 +13,4 @@ commands:
   range:
     aliases: [k9]
     description: 試射場と装備の操作
-    usage: /range [enter|leave|reset|ui|inspect|stats|pack|home]
+    usage: /range [enter|leave|ffa|reset|ui|inspect|stats|pack|home]
