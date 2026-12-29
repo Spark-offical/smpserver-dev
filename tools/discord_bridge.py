@@ -38,7 +38,12 @@ def configure():
         sys.exit("Bot token の形式が違います。Developer Portal の Bot ページからコピーしてください。")
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     TOKEN_FILE.write_text(protect(value, encrypt=True), encoding="ascii")
-    print("Bot token を保存しました。")
+    # The plugin posts Minecraft chat with the same token.
+    config = CONFIG.read_text(encoding="utf-8")
+    config = re.sub(r'(?m)^discord-bot-token:.*$',
+                    'discord-bot-token: "' + value + '"', config)
+    CONFIG.write_text(config, encoding="utf-8")
+    print("Bot token を保存しました（bridge 用と plugins/Kestrel/config.yml の両方）。")
 
 
 async def run():
